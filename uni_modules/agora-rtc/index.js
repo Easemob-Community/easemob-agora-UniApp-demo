@@ -32,6 +32,7 @@ import {
 
 const JOIN_TIMEOUT_MS = 15000
 const VIDEO_ENCODER_FRAME_RATES = [1, 7, 10, 15, 24, 30, 60]
+const VIDEO_ORIENTATION_MODES = ['adaptive', 'portrait', 'landscape']
 
 let initialized = false
 let currentAppId = ''
@@ -224,6 +225,17 @@ function normalizeVideoFrameRate(value) {
   return normalized
 }
 
+function normalizeVideoOrientationMode(value) {
+  const normalized = String(value === undefined ? 'adaptive' : value).trim().toLowerCase()
+  if (!VIDEO_ORIENTATION_MODES.includes(normalized)) {
+    throw new RtcError('videoOrientationMode 仅支持 adaptive、portrait、landscape', {
+      category: RTC_ERROR_CATEGORY.PARAMETER,
+      operation: 'joinChannel'
+    })
+  }
+  return normalized
+}
+
 function normalizeJoinOptions(options) {
   if (!options || !String(options.channelName || '').trim()) {
     throw new RtcError('频道名不能为空', {
@@ -246,7 +258,8 @@ function normalizeJoinOptions(options) {
     autoSubscribeVideo: options.autoSubscribeVideo !== false,
     videoEncoderWidth: normalizeVideoEncoderValue(options.videoEncoderWidth, 960, 'videoEncoderWidth'),
     videoEncoderHeight: normalizeVideoEncoderValue(options.videoEncoderHeight, 540, 'videoEncoderHeight'),
-    videoEncoderFrameRate: normalizeVideoFrameRate(options.videoEncoderFrameRate)
+    videoEncoderFrameRate: normalizeVideoFrameRate(options.videoEncoderFrameRate),
+    videoOrientationMode: normalizeVideoOrientationMode(options.videoOrientationMode)
   }
 }
 

@@ -15,12 +15,22 @@
 				<text class="field-label">临时 Token（仅本地调试）</text>
 				<input v-model="token" class="input" password placeholder="测试模式可留空" />
 				<text class="security-tip">生产环境请由服务端动态签发 Token，不要将 App Certificate 放入客户端。</text>
+				<text class="field-label">推流方向</text>
+				<view class="orientation-control">
+					<view v-for="item in orientationOptions" :key="item.value" class="orientation-option"
+						:class="{ 'orientation-option-active': orientationMode === item.value }"
+						@click="orientationMode = item.value">
+						<text class="orientation-text"
+							:class="{ 'orientation-text-active': orientationMode === item.value }">{{ item.label }}</text>
+					</view>
+				</view>
+				<text class="orientation-tip">{{ orientationTip }}</text>
 				<button class="start-button" @click="startCall">加入多人通话</button>
 			</view>
 		</view>
 		<agora-call-group v-else ref="call" :app-id="appId" :channel-name="channelName" :token="token" :uid="uid"
-			:columns="3" :max-remote-users="8" media-type="video" title="多人音视频通话" @hangup="active = false"
-			@error="showRtcError" />
+			:columns="3" :max-remote-users="8" media-type="video" title="多人音视频通话"
+			:video-orientation-mode="orientationMode" @hangup="active = false" @error="showRtcError" />
 		<!-- 放在页面最后并提高层级：nvue 中只有后绘制的节点能稳定收到点击（iOS 上尤其明显） -->
 		<view v-if="!active" class="setup-back" :style="{ top: (statusBarTop + 8) + 'px' }" @click="goBack">
 			<image class="setup-back-icon" src="/static/icons/chevron-left.png" mode="aspectFit" />
@@ -46,7 +56,20 @@
 			return {
 				...createRtcSettings(),
 				active: false,
-				statusBarTop: 0
+				statusBarTop: 0,
+				orientationMode: 'adaptive',
+				orientationOptions: [
+					{ value: 'adaptive', label: '自适应' },
+					{ value: 'portrait', label: '强制竖屏' },
+					{ value: 'landscape', label: '强制横屏' }
+				]
+			}
+		},
+		computed: {
+			orientationTip() {
+				if (this.orientationMode === 'portrait') return '固定竖屏输出 540×960，横屏采集会按竖屏裁剪'
+				if (this.orientationMode === 'landscape') return '固定横屏输出 960×540，竖屏采集会按横屏裁剪'
+				return '跟随手机方向：竖屏推 540×960，横屏推 960×540'
 			}
 		},
 		created() {
@@ -163,6 +186,42 @@
 		color: #8a93a5;
 		font-size: 11px;
 		line-height: 18px;
+	}
+
+	.orientation-control {
+		flex-direction: row;
+		padding: 4px;
+		border-radius: 10px;
+		background-color: #f3f5f9;
+	}
+
+	.orientation-option {
+		flex: 1;
+		height: 34px;
+		border-radius: 8px;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.orientation-option-active {
+		background-color: #4d7cfe;
+	}
+
+	.orientation-text {
+		color: #5a6a86;
+		font-size: 13px;
+	}
+
+	.orientation-text-active {
+		color: #ffffff;
+		font-weight: bold;
+	}
+
+	.orientation-tip {
+		margin-top: 8px;
+		color: #8a93a5;
+		font-size: 11px;
+		line-height: 16px;
 	}
 
 	.start-button {

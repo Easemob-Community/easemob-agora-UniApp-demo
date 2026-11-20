@@ -58,8 +58,10 @@ export interface AgoraCallProps {
   videoEncoderWidth ?: number
   /** 默认 540；一对一和一对多均需在 join() 前确定。 */
   videoEncoderHeight ?: number
-  /** 默认 24；支持 1、7、10、15、24、30、60 fps，双端使用 Adaptive 方向和标准码率。 */
+  /** 默认 24；支持 1、7、10、15、24、30、60 fps，双端使用标准码率。 */
   videoEncoderFrameRate ?: number
+  /** 推流方向：adaptive 跟随采集（默认）/ portrait 强制竖屏 / landscape 强制横屏。 */
+  videoOrientationMode ?: 'adaptive' | 'portrait' | 'landscape'
   theme ?: AgoraCallTheme
 }
 

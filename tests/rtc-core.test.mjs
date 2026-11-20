@@ -449,13 +449,15 @@ test('入房显式传递默认及自定义视频编码参数并拒绝非法值',
   assert.equal(defaultOptions.videoEncoderWidth, 960)
   assert.equal(defaultOptions.videoEncoderHeight, 540)
   assert.equal(defaultOptions.videoEncoderFrameRate, 24)
+  assert.equal(defaultOptions.videoOrientationMode, 'adaptive')
   await oneToOne.dispose()
 
   const group = new runtime.RtcCallSession()
   const groupJoin = group.join(joinOptions({
     videoEncoderWidth: 320,
     videoEncoderHeight: 180,
-    videoEncoderFrameRate: 15
+    videoEncoderFrameRate: 15,
+    videoOrientationMode: 'portrait'
   }))
   await settleJoin(runtime, group, groupJoin, 10001, 2)
   await groupJoin
@@ -463,6 +465,7 @@ test('入房显式传递默认及自定义视频编码参数并拒绝非法值',
   assert.equal(groupOptions.videoEncoderWidth, 320)
   assert.equal(groupOptions.videoEncoderHeight, 180)
   assert.equal(groupOptions.videoEncoderFrameRate, 15)
+  assert.equal(groupOptions.videoOrientationMode, 'portrait')
   await group.dispose()
 
   await runtime.facade.initialize('test-app')
@@ -477,6 +480,10 @@ test('入房显式传递默认及自定义视频编码参数并拒绝非法值',
   await assert.rejects(
     runtime.facade.joinChannel(joinOptions({ videoEncoderFrameRate: 20 })),
     (error) => error.category === 'parameter' && /videoEncoderFrameRate/.test(error.message)
+  )
+  await assert.rejects(
+    runtime.facade.joinChannel(joinOptions({ videoOrientationMode: 'fixed' })),
+    (error) => error.category === 'parameter' && /videoOrientationMode/.test(error.message)
   )
 })
 

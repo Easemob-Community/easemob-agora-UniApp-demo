@@ -168,12 +168,18 @@ export function joinChannel(options : JoinChannelOptions) : number {
     if (audioResult != 0) return audioResult
   }
   const frameRate = AgoraVideoFrameRate(rawValue = (options.videoEncoderFrameRate ?? 24).toInt()) ?? AgoraVideoFrameRate.fps24
+  let orientationMode = AgoraVideoOutputOrientationMode.adaptative
+  if (options.videoOrientationMode == 'portrait') {
+    orientationMode = AgoraVideoOutputOrientationMode.fixedPortrait
+  } else if (options.videoOrientationMode == 'landscape') {
+    orientationMode = AgoraVideoOutputOrientationMode.fixedLandscape
+  }
   const encoderConfig = new AgoraVideoEncoderConfiguration(
     width = (options.videoEncoderWidth ?? 960).toInt(),
     height = (options.videoEncoderHeight ?? 540).toInt(),
     frameRate = frameRate,
     bitrate = AgoraVideoBitrateStandard,
-    orientationMode = AgoraVideoOutputOrientationMode.adaptative,
+    orientationMode = orientationMode,
     mirrorMode = AgoraVideoMirrorMode.auto
   )
   const encoderResult = Number.from(engine!.setVideoEncoderConfiguration(encoderConfig))

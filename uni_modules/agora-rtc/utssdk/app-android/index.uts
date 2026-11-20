@@ -166,7 +166,14 @@ export function joinChannel(options: JoinChannelOptions): number {
   )
   encoderConfig.frameRate = (options.videoEncoderFrameRate ?? 24).toInt()
   encoderConfig.bitrate = VideoEncoderConfiguration.STANDARD_BITRATE
-  encoderConfig.orientationMode = ORIENTATION_MODE.ORIENTATION_MODE_ADAPTIVE
+  const orientationMode = options.videoOrientationMode ?? 'adaptive'
+  if (orientationMode == 'portrait') {
+    encoderConfig.orientationMode = ORIENTATION_MODE.ORIENTATION_MODE_FIXED_PORTRAIT
+  } else if (orientationMode == 'landscape') {
+    encoderConfig.orientationMode = ORIENTATION_MODE.ORIENTATION_MODE_FIXED_LANDSCAPE
+  } else {
+    encoderConfig.orientationMode = ORIENTATION_MODE.ORIENTATION_MODE_ADAPTIVE
+  }
   result = Number.from(engine.setVideoEncoderConfiguration(encoderConfig))
   if (result != 0) return result
   if (publishVideo || autoSubscribeVideo) {

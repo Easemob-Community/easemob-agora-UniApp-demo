@@ -126,6 +126,10 @@ export default {
       type: Number,
       default: 24
     },
+    videoOrientationMode: {
+      type: String,
+      default: 'adaptive'
+    },
     theme: {
       type: Object,
       default: () => ({})
@@ -396,6 +400,7 @@ export default {
           videoEncoderWidth: this.videoEncoderWidth,
           videoEncoderHeight: this.videoEncoderHeight,
           videoEncoderFrameRate: this.videoEncoderFrameRate,
+          videoOrientationMode: this.videoOrientationMode,
           // Session 在原生 join 前应用初始静音，避免短暂发布。
           initialAudioMuted: this.initialAudioMuted,
           initialVideoMuted: this.isVideo && this.initialVideoMuted,

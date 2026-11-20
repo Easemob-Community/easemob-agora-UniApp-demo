@@ -9,6 +9,8 @@ export type JoinChannelOptions = {
   videoEncoderWidth?: number
   videoEncoderHeight?: number
   videoEncoderFrameRate?: number
+  /** 推流方向：adaptive（跟随采集）/ portrait（强制竖屏）/ landscape（强制横屏），默认 adaptive。 */
+  videoOrientationMode?: string
 }
 
 /** 按场景申请权限：语音场景传 { audio: true, video: false }。 */

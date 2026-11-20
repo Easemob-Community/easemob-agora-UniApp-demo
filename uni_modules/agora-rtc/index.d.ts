@@ -20,6 +20,8 @@ export interface JoinChannelOptions {
   videoEncoderHeight ?: number
   /** 视频编码帧率，默认 24；支持 1、7、10、15、24、30、60 fps。 */
   videoEncoderFrameRate ?: number
+  /** 推流方向：adaptive 跟随采集（默认）/ portrait 强制竖屏 / landscape 强制横屏。 */
+  videoOrientationMode ?: 'adaptive' | 'portrait' | 'landscape'
 }
 
 /** 按场景申请权限；纯语音应使用 { audio: true, video: false }。 */
