@@ -1,0 +1,174 @@
+<template>
+	<view class="page">
+		<view v-if="!active" class="setup-page">
+			<view class="setup-heading">
+				<text class="setup-title">群音视频</text>
+				<text class="setup-subtitle">插件默认网格 UI · 支持音频模式与列数配置</text>
+			</view>
+			<view class="form-card">
+				<text class="field-label">App ID</text>
+				<input v-model="appId" class="input" placeholder="输入声网项目 App ID" />
+				<text class="field-label">频道名</text>
+				<input v-model="channelName" class="input" placeholder="多台设备使用相同频道名" />
+				<text class="field-label">用户 ID（0 由 SDK 分配）</text>
+				<input v-model="uid" class="input" type="number" placeholder="数字 UID" />
+				<text class="field-label">临时 Token（仅本地调试）</text>
+				<input v-model="token" class="input" password placeholder="测试模式可留空" />
+				<text class="security-tip">生产环境请由服务端动态签发 Token，不要将 App Certificate 放入客户端。</text>
+				<button class="start-button" @click="startCall">加入多人通话</button>
+			</view>
+		</view>
+		<agora-call-group v-else ref="call" :app-id="appId" :channel-name="channelName" :token="token" :uid="uid"
+			:columns="3" :max-remote-users="8" media-type="video" title="多人音视频通话" @hangup="active = false"
+			@error="showRtcError" />
+		<!-- 放在页面最后并提高层级：nvue 中只有后绘制的节点能稳定收到点击（iOS 上尤其明显） -->
+		<view v-if="!active" class="setup-back" :style="{ top: (statusBarTop + 8) + 'px' }" @click="goBack">
+			<image class="setup-back-icon" src="/static/icons/chevron-left.png" mode="aspectFit" />
+		</view>
+	</view>
+</template>
+
+<script>
+	import AgoraCallGroup from '../../uni_modules/agora-rtc/components/agora-call-group/agora-call-group.nvue'
+	import {
+		createRtcSettings,
+		saveRtcSettings
+	} from '../../utils/rtc-settings'
+	import {
+		showRtcError
+	} from '../../utils/rtc-ui'
+
+	export default {
+		components: {
+			AgoraCallGroup
+		},
+		data() {
+			return {
+				...createRtcSettings(),
+				active: false,
+				statusBarTop: 0
+			}
+		},
+		created() {
+			const info = uni.getSystemInfoSync() || {}
+			const insets = info.safeAreaInsets || {}
+			this.statusBarTop = Number(insets.top) || Number(info.statusBarHeight) || 0
+		},
+		onHide() {
+			const call = this.$refs.call
+			if (call) call.suspendPreview().catch(() => {})
+		},
+		onShow() {
+			const call = this.$refs.call
+			if (call) call.resumePreview().catch(() => {})
+		},
+		methods: {
+			startCall() {
+				if (!String(this.appId).trim() || !String(this.channelName).trim()) {
+					uni.showToast({
+						title: '请填写 App ID 和频道名',
+						icon: 'none'
+					})
+					return
+				}
+				// App ID / 频道 / UID 保存到本机，Token 不落盘。
+				saveRtcSettings({
+					appId: this.appId,
+					channelName: this.channelName,
+					uid: this.uid
+				})
+				this.active = true
+			},
+			goBack() {
+				if (getCurrentPages().length > 1) uni.navigateBack()
+				else uni.reLaunch({
+					url: '/pages/home/index'
+				})
+			},
+			showRtcError
+		}
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #0b1220;
+	}
+
+	.setup-back {
+		position: absolute;
+		left: 12px;
+		z-index: 20;
+		width: 40px;
+		height: 40px;
+		border-radius: 20px;
+		background-color: rgba(255, 255, 255, 0.12);
+		align-items: center;
+		justify-content: center;
+	}
+
+	.setup-back-icon {
+		width: 18px;
+		height: 18px;
+	}
+
+	.setup-page {
+		flex: 1;
+		justify-content: center;
+		padding: 32px 24px;
+	}
+
+	.setup-heading {
+		align-items: center;
+		margin-bottom: 28px;
+	}
+
+	.setup-title {
+		color: #ffffff;
+		font-size: 28px;
+		font-weight: 600;
+	}
+
+	.setup-subtitle {
+		margin-top: 8px;
+		color: #94a4c3;
+		font-size: 14px;
+	}
+
+	.form-card {
+		padding: 20px;
+		border-radius: 16px;
+		background-color: #ffffff;
+	}
+
+	.field-label {
+		margin-top: 14px;
+		margin-bottom: 8px;
+		color: #43506a;
+		font-size: 13px;
+	}
+
+	.input {
+		height: 44px;
+		padding: 0 12px;
+		border-radius: 8px;
+		background-color: #f3f5f9;
+		color: #172033;
+		font-size: 14px;
+	}
+
+	.security-tip {
+		margin-top: 16px;
+		color: #8a93a5;
+		font-size: 11px;
+		line-height: 18px;
+	}
+
+	.start-button {
+		margin-top: 22px;
+		background-color: #4d7cfe;
+		color: #ffffff;
+		font-size: 15px;
+	}
+</style>

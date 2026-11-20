@@ -1,0 +1,13 @@
+unpackage/
+.DS_Store
+.hbuilderx/
+.screenshots/
+.agents/
+.trae/
+.vscode/
+.idea/
+node_modules/
+*.log
+.env
+.env.*
+!.env.example

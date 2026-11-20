@@ -1,0 +1,312 @@
+<template>
+	<view class="page">
+		<scroll-view v-if="!active" class="setup-page" scroll-y="true">
+			<view class="setup-heading">
+				<view class="voice-symbol">
+					<image class="voice-symbol-icon" src="/static/icons/home-voice.png" mode="aspectFit" />
+				</view>
+				<text class="setup-title">一对一语音聊天</text>
+				<text class="setup-subtitle">插件默认通话 UI · 仅申请麦克风权限</text>
+			</view>
+			<view class="form-card">
+				<text class="field-label">App ID</text>
+				<input v-model="appId" class="input" placeholder="输入声网项目 App ID" />
+				<text class="field-label">频道名</text>
+				<input v-model="channelName" class="input" placeholder="两台设备使用相同频道名" />
+				<text class="field-label">用户 ID（0 由 SDK 分配）</text>
+				<input v-model="uid" class="input" type="number" placeholder="数字 UID" />
+				<text class="field-label">临时 Token（仅本地调试）</text>
+				<input v-model="token" class="input" password placeholder="测试模式可留空" />
+				<text class="field-label">对方昵称（模拟呼叫页）</text>
+				<input v-model="calleeName" class="input" placeholder="例如：禾小禾" />
+				<text class="field-label">对方头像 URL（可选）</text>
+				<input v-model="calleeAvatar" class="input" placeholder="https://…，留空显示内置图标" />
+				<text class="security-tip">生产环境请由服务端动态签发 Token，不要将 App Certificate 放入客户端。</text>
+				<button class="start-button" @click="startCall">开始语音通话</button>
+				<button class="incoming-button" @click="simulateIncoming">模拟来电邀请</button>
+				<text class="invite-tip">模拟来电会先展示邀请并响铃；点击接听后加入房间并自动停铃。</text>
+			</view>
+		</scroll-view>
+		<agora-call-one-to-one v-else ref="call" :app-id="appId" :channel-name="channelName" :token="token" :uid="uid"
+			media-type="audio" title="一对一语音通话" :call-direction="incomingMode ? 'incoming' : 'outgoing'"
+			:ringing="incomingRinging" :auto-join="!incomingMode" :remote-name="displayName"
+			:remote-avatar="calleeAvatar" :calling-text="callingText"
+			:calling-hangup-text="incomingMode && !accepted ? '拒接' : '取消'" :show-controls="!incomingMode || accepted"
+			@user-joined="onUserJoined" @hangup="onHangup" @error="showRtcError">
+			<template #control-extra>
+				<view v-if="incomingMode && !accepted" class="incoming-actions">
+					<view class="incoming-action incoming-reject" @click="rejectIncoming">
+						<text class="incoming-action-text">拒接</text>
+					</view>
+					<view class="incoming-action incoming-accept" @click="acceptIncoming">
+						<text class="incoming-action-text">接听</text>
+					</view>
+				</view>
+			</template>
+		</agora-call-one-to-one>
+		<!-- 放在页面最后并提高层级：nvue 中只有后绘制的节点能稳定收到点击（iOS 上尤其明显） -->
+		<view v-if="!active" class="setup-back" :style="{ top: (statusBarTop + 8) + 'px' }" @click="goBack">
+			<image class="setup-back-icon" src="/static/icons/chevron-left.png" mode="aspectFit" />
+		</view>
+	</view>
+</template>
+
+<script>
+	import AgoraCallOneToOne from '../../uni_modules/agora-rtc/components/agora-call-one-to-one/agora-call-one-to-one.nvue'
+	import {
+		createRtcSettings,
+		saveRtcSettings
+	} from '../../utils/rtc-settings'
+	import {
+		showRtcError
+	} from '../../utils/rtc-ui'
+
+	export default {
+		components: {
+			AgoraCallOneToOne
+		},
+		data() {
+			return {
+				...createRtcSettings(),
+				active: false,
+				statusBarTop: 0,
+				incomingMode: false,
+				incomingRinging: false,
+				accepted: false,
+				calleeName: '禾小禾',
+				calleeAvatar: ''
+			}
+		},
+		computed: {
+			displayName() {
+				return String(this.calleeName || '').trim() || '对方'
+			},
+			callingText() {
+				if (this.incomingMode && !this.accepted) return '邀请你进行语音通话'
+				return '正在呼叫 {name}'
+			}
+		},
+		created() {
+			const info = uni.getSystemInfoSync() || {}
+			const insets = info.safeAreaInsets || {}
+			this.statusBarTop = Number(insets.top) || Number(info.statusBarHeight) || 0
+		},
+		methods: {
+			startCall() {
+				if (!this.validateCall()) return
+				// App ID / 频道 / UID 保存到本机，Token 不落盘。
+				saveRtcSettings({
+					appId: this.appId,
+					channelName: this.channelName,
+					uid: this.uid
+				})
+				this.incomingMode = false
+				this.incomingRinging = false
+				this.accepted = false
+				this.active = true
+			},
+			simulateIncoming() {
+				if (!this.validateCall()) return
+				saveRtcSettings({
+					appId: this.appId,
+					channelName: this.channelName,
+					uid: this.uid
+				})
+				this.incomingMode = true
+				this.incomingRinging = true
+				this.accepted = false
+				this.active = true
+			},
+			validateCall() {
+				if (!String(this.appId).trim() || !String(this.channelName).trim()) {
+					uni.showToast({
+						title: '请填写 App ID 和频道名',
+						icon: 'none'
+					})
+					return false
+				}
+				return true
+			},
+			acceptIncoming() {
+				this.incomingRinging = false
+				this.accepted = true
+				const call = this.$refs.call
+				if (call) call.join().catch(() => {})
+			},
+			rejectIncoming() {
+				this.incomingRinging = false
+				this.incomingMode = false
+				this.accepted = false
+				this.active = false
+			},
+			onUserJoined() {
+				this.incomingRinging = false
+				uni.showToast({
+					title: '对方已加入，邀请和铃声已取消',
+					icon: 'none'
+				})
+			},
+			onHangup() {
+				this.incomingRinging = false
+				this.incomingMode = false
+				this.accepted = false
+				this.active = false
+			},
+			goBack() {
+				if (getCurrentPages().length > 1) uni.navigateBack()
+				else uni.reLaunch({
+					url: '/pages/home/index'
+				})
+			},
+			showRtcError
+		}
+	}
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		background-color: #101a30;
+	}
+
+	.setup-back {
+		position: absolute;
+		left: 12px;
+		z-index: 20;
+		width: 40px;
+		height: 40px;
+		border-radius: 20px;
+		background-color: rgba(255, 255, 255, 0.12);
+		align-items: center;
+		justify-content: center;
+	}
+
+	.setup-back-icon {
+		width: 18px;
+		height: 18px;
+	}
+
+	.setup-page {
+		position: absolute;
+		left: 0;
+		right: 0;
+		top: 0;
+		bottom: 0;
+		padding: 76px 24px 48px;
+		align-items: stretch;
+	}
+
+	.setup-heading {
+		align-items: center;
+		margin-bottom: 28px;
+	}
+
+	.voice-symbol {
+		width: 64px;
+		height: 64px;
+		border-radius: 20px;
+		background-color: #28477d;
+		align-items: center;
+		justify-content: center;
+	}
+
+	.voice-symbol-icon {
+		width: 32px;
+		height: 32px;
+	}
+
+	.setup-title {
+		margin-top: 18px;
+		color: #ffffff;
+		font-size: 26px;
+		font-weight: 600;
+	}
+
+	.setup-subtitle {
+		margin-top: 8px;
+		color: #94a4c3;
+		font-size: 14px;
+	}
+
+	.form-card {
+		align-self: stretch;
+		align-items: stretch;
+		padding: 20px;
+		border-radius: 16px;
+		background-color: #ffffff;
+	}
+
+	.field-label {
+		margin-top: 14px;
+		margin-bottom: 8px;
+		color: #43506a;
+		font-size: 13px;
+	}
+
+	.input {
+		align-self: stretch;
+		height: 44px;
+		padding: 0 12px;
+		border-radius: 8px;
+		background-color: #f3f5f9;
+		color: #172033;
+		font-size: 14px;
+	}
+
+	.security-tip {
+		margin-top: 16px;
+		color: #8a93a5;
+		font-size: 11px;
+		line-height: 18px;
+	}
+
+	.start-button {
+		margin-top: 22px;
+		background-color: #4d7cfe;
+		color: #ffffff;
+		font-size: 15px;
+	}
+
+	.incoming-button {
+		margin-top: 12px;
+		background-color: #eef2ff;
+		color: #3557b7;
+		font-size: 15px;
+	}
+
+	.invite-tip {
+		margin-top: 12px;
+		color: #8a93a5;
+		font-size: 11px;
+		line-height: 18px;
+	}
+
+	.incoming-actions {
+		flex-direction: row;
+		justify-content: center;
+		margin-top: 18px;
+	}
+
+	.incoming-action {
+		width: 140px;
+		height: 52px;
+		border-radius: 26px;
+		align-items: center;
+		justify-content: center;
+		margin-left: 8px;
+		margin-right: 8px;
+	}
+
+	.incoming-reject {
+		background-color: rgba(255, 255, 255, 0.22);
+	}
+
+	.incoming-accept {
+		background-color: #22c55e;
+	}
+
+	.incoming-action-text {
+		color: #ffffff;
+		font-size: 16px;
+	}
+</style>

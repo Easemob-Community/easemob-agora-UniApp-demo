@@ -1,0 +1,38 @@
+{
+	"pages": [ //pages数组中第一项表示应用启动页，参考：https://uniapp.dcloud.io/collocation/pages
+		{
+			"path": "pages/home/index",
+			"style": {
+				"navigationBarTitleText": "Agora RTC"
+			}
+		},
+		{
+			"path": "pages/voice/voice",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#101A30"
+			}
+		},
+		{
+			"path": "pages/video/video",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#0B1220"
+			}
+		},
+		{
+			"path": "pages/group/group",
+			"style": {
+				"navigationStyle": "custom",
+				"backgroundColor": "#0B1220"
+			}
+		}
+	],
+	"globalStyle": {
+		"navigationBarTextStyle": "black",
+		"navigationBarTitleText": "Agora RTC Demo",
+		"navigationBarBackgroundColor": "#F8F8F8",
+		"backgroundColor": "#F8F8F8"
+	},
+	"uniIdRouter": {}
+}
