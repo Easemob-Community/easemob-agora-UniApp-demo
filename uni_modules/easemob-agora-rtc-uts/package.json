@@ -1,0 +1,56 @@
+{
+  "id": "easemob-agora-rtc-uts",
+  "name": "easemob-agora-rtc-uts",
+  "displayName": "easemob-agora-rtc-uts",
+  "version": "2.0.0",
+  "description": "环信 Agora RTC 4.x UTS 插件，提供 Android/iOS 单频道音视频通话引擎与无头通话控制器",
+  "license": "MIT",
+  "types": "index.d.ts",
+  "keywords": ["easemob", "agora", "rtc", "uts", "音视频", "uniapp"],
+  "repository": "",
+  "engines": {
+    "HBuilderX": "^4.0.0"
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "client": {
+        "uni-app": {
+          "vue": {
+            "vue2": "x",
+            "vue3": "√"
+          },
+          "web": {
+            "safari": "x",
+            "chrome": "x"
+          },
+          "app": {
+            "vue": "√",
+            "nvue": "√",
+            "android": {
+              "minVersion": "5.0"
+            },
+            "ios": "√",
+            "harmony": "x"
+          },
+          "mp": {
+            "weixin": "x",
+            "alipay": "x",
+            "toutiao": "x",
+            "baidu": "x",
+            "kuaishou": "x",
+            "jd": "x",
+            "harmony": "x",
+            "qq": "x",
+            "lark": "x"
+          },
+          "quickapp": {
+            "huawei": "x",
+            "union": "x"
+          }
+        }
+      }
+    }
+  }
+}

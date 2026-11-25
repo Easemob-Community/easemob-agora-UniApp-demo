@@ -52,7 +52,7 @@
 </template>
 
 <script>
-	import AgoraCallOneToOne from '../../uni_modules/agora-rtc/components/agora-call-one-to-one/agora-call-one-to-one.nvue'
+	import AgoraCallOneToOne from '../../uni_modules/em-callkit-app/components/agora-call-one-to-one/agora-call-one-to-one.nvue'
 	import {
 		createRtcSettings,
 		saveRtcSettings

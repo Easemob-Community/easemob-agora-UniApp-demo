@@ -39,7 +39,7 @@
 </template>
 
 <script>
-	import AgoraCallGroup from '../../uni_modules/agora-rtc/components/agora-call-group/agora-call-group.nvue'
+	import AgoraCallGroup from '../../uni_modules/em-callkit-app/components/agora-call-group/agora-call-group.nvue'
 	import {
 		createRtcSettings,
 		saveRtcSettings

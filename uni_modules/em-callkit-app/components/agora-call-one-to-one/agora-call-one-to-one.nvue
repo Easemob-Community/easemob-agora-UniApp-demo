@@ -192,13 +192,13 @@
 </template>
 
 <script>
-	import callComponent, { CALL_UI_STATE } from '../../mixins/call-component.js'
+	import callComponent, { CALL_UI_STATE } from '../../mixins/call-ui.js'
 	import AgoraCallIcon from '../agora-call-icon/agora-call-icon.nvue'
 	import {
 		RTC_CONNECTION_STATE,
 		REMOTE_MEDIA_STATE,
 		rtcLogger
-	} from '../../index.js'
+	} from '../../../easemob-agora-rtc-uts/index.js'
 
 	// 原生 ref 与原生布局都可能晚于 $nextTick 就绪；按帧有限次重试，避免恢复摄像头后停在黑屏。
 	const VIDEO_BIND_RETRY_DELAY_MS = 80
@@ -215,13 +215,13 @@
 	const SMALL_WINDOW_DRAGGABLE = false
 
 	// 插件内置铃音；宿主可通过 outgoingRingtone / incomingRingtone 覆盖。
-	const DEFAULT_OUTGOING_RINGTONE = '/uni_modules/agora-rtc/static/ringtones/outgoing.mp3'
-	const DEFAULT_INCOMING_RINGTONE = '/uni_modules/agora-rtc/static/ringtones/incoming.mp3'
+	const DEFAULT_OUTGOING_RINGTONE = '/uni_modules/em-callkit-app/static/ringtones/outgoing.mp3'
+	const DEFAULT_INCOMING_RINGTONE = '/uni_modules/em-callkit-app/static/ringtones/incoming.mp3'
 
 	/**
 	 * 一对一默认皮肤。
 	 * 仅跟踪第一个远端 UID；主/小窗只交换绑定 UID，不交换两个原生容器的尺寸和位置。
-	 * 生命周期、状态机、入房与设备控制来自 call-component mixin。
+	 * 生命周期、状态机、入房与设备控制来自 call-ui mixin。
 	 */
 	export default {
 		name: 'AgoraCallOneToOne',

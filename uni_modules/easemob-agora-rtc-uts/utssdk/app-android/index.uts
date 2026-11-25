@@ -198,6 +198,12 @@ export function leaveChannel(): number {
   return engine == null ? ENGINE_NOT_CREATED : Number.from(engine.leaveChannel())
 }
 
+/** 预览场景不发 join，必须显式开启视频模块，否则 setupLocalVideo + startPreview 只有黑屏。 */
+export function enableVideo(): number {
+  const engine = rtcEngine
+  return engine == null ? ENGINE_NOT_CREATED : Number.from(engine.enableVideo())
+}
+
 export function startPreview(): number {
   const engine = rtcEngine
   return engine == null ? ENGINE_NOT_CREATED : Number.from(engine.startPreview())

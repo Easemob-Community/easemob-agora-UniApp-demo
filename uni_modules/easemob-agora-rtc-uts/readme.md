@@ -1,18 +1,20 @@
-# agora-rtc
+# easemob-agora-rtc-uts
 
-声网 RTC 4.x 的 UniApp UTS 插件，提供 Android/iOS 原生 RTC 桥接、Promise JS Facade、无头通话控制器，以及可选的一对一/一对多 `.nvue` 默认通话 UI。
+声网 RTC 4.x 的 UniApp UTS 插件，提供 Android/iOS 原生 RTC 桥接、Promise JS Facade 与无头通话控制器。一对一/一对多默认通话 UI 已迁移至 `em-callkit-app`。
 
 当前原生 SDK 版本：**Agora RTC 4.5.2**。
 
 > 本插件包含原生代码和第三方 SDK，只能运行在包含该插件的 App 自定义基座或正式 App 中。标准基座、H5 和小程序不能运行当前原生 RTC 实现。
+>
+> **UI 已迁移**：自 2.0.0 起，`agora-call-one-to-one`、`agora-call-group`、图标、UI mixin 与铃声位于 `em-callkit-app`。本文件第 4、5 章为历史文档，仅作迁移参考；新接入请直接使用 `em-callkit-app` 的组件。
 
 ## 目录
 
 - [1. 能力与边界](#1-能力与边界)
 - [2. 架构与目录](#2-架构与目录)
 - [3. 环境与安装](#3-环境与安装)
-- [4. 最快接入：默认通话 UI](#4-最快接入默认通话-ui)
-- [5. 默认 UI 公开契约](#5-默认-ui-公开契约)
+- [4. 最快接入：默认通话 UI（历史）](#4-最快接入默认通话-ui历史文档已迁移)
+- [5. 默认 UI 公开契约（历史）](#5-默认-ui-公开契约历史文档已迁移)
 - [6. 无头接入：RtcCallSession](#6-无头接入rtccallsession)
 - [7. 底层接入：JS Facade](#7-底层接入js-facade)
 - [8. 权限与错误处理](#8-权限与错误处理)
@@ -34,11 +36,10 @@
 - 本地音视频发布与远端音视频自动订阅。
 - 麦克风静音、摄像头开关、前后摄像头切换、扬声器/听筒切换、本地预览暂停/恢复。
 - 插件 API 调用、成功、失败和原生事件的本地诊断日志。
-- 内置默认控制图标，并支持通过插槽替换。
 - 入房成功、离房、远端用户上下线、连接状态、远端媒体状态和错误事件。
 - Promise 参数校验、原生返回码检查、入房结果等待、超时和取消语义。
 - `RtcCallSession` 无头控制器。
-- 一对一、一对多默认 `.nvue` UI，可通过 props、slots、events 和 theme 定制。
+- 一对一、一对多默认 UI 已迁移至 `em-callkit-app`，本插件只保留引擎能力。
 - Android `SurfaceView`/可选 `TextureView`，iOS 原生 `UIView` 视频渲染。
 - TypeScript 声明文件。
 
@@ -54,41 +55,29 @@
 
 ## 2. 架构与目录
 
-插件采用“无头核心 + 可选默认 UI”：
+插件采用“无头核心”架构；默认 UI 位于 `em-callkit-app`：
 
 ```text
 业务宿主 .nvue 页面
   ├─ 路由、凭据获取、业务埋点、权限设置弹窗
-  └─ 可选默认 UI
-      ├─ agora-call-one-to-one
-      └─ agora-call-group
-          └─ RtcCallSession
-              └─ JS Facade
-                  └─ UTS Android/iOS 桥
-                      └─ Agora RTC SDK
+  └─ RtcCallSession
+      └─ JS Facade
+          └─ UTS Android/iOS 桥
+              └─ Agora RTC SDK
 ```
 
 也可以跳过默认 UI，直接在自定义页面中使用 `RtcCallSession`；需要更底层控制时才直接使用 JS Facade。
 
 ```text
-uni_modules/agora-rtc/
+uni_modules/easemob-agora-rtc-uts/
 ├── index.js                         # 公共 JS Facade，推荐底层入口
 ├── index.d.ts                       # Facade、事件、错误和常量类型
+├── session.js                       # RtcCallSession 公共入口
 ├── rtc-call-session.js              # 无头单频道控制器
 ├── rtc-call-session.d.ts            # Session 类型
 ├── rtc-logger.js                    # easemob-rtc.log 本地诊断日志
 ├── rtc-constants.js                 # 事件、连接、媒体和错误常量
 ├── rtc-errors.js                    # RtcError 与原生错误分类
-├── ui.d.ts                          # 默认 UI 契约类型
-├── mixins/
-│   └── call-component.js            # 默认 UI 共享通话行为
-├── static/icons/                    # 默认控制图标：白色描边、透明背景、96×96 PNG
-├── components/
-│   ├── agora-call-icon/             # 默认图标渲染组件
-│   ├── agora-call-one-to-one/
-│   │   └── agora-call-one-to-one.nvue
-│   └── agora-call-group/
-│       └── agora-call-group.nvue
 └── utssdk/
     ├── index.uts                    # 平台条件导出，供 UTS 代理生成
     ├── interface.uts                # 原生桥公共类型
@@ -110,7 +99,7 @@ uni_modules/agora-rtc/
 | UTS 原生桥        | SDK 调用、权限、原生返回码、原生视图        | Vue 页面状态、路由、Toast        |
 | JS Facade      | Promise、参数校验、事件分发、串行化、超时与取消 | 组件 refs、业务 UI            |
 | RtcCallSession | 一次通话的权限、初始化、入退房、销毁、设备操作     | DOM/native view、Token 签发 |
-| 默认 UI          | 布局、远端用户展示、原生视图绑定、默认控制栏      | 业务导航、凭据服务                |
+| 默认 UI（em-callkit-app） | 布局、远端用户展示、原生视图绑定、默认控制栏 | 业务导航、凭据服务 |
 | 宿主页面           | 参数、凭据、路由、业务提示与埋点            | 重复实现 Engine 生命周期         |
 
 ## 3. 环境与安装
@@ -127,7 +116,7 @@ uni_modules/agora-rtc/
 
 ### 安装
 
-1. 将 `uni_modules/agora-rtc` 放入项目的 `uni_modules` 目录。
+1. 将 `uni_modules/easemob-agora-rtc-uts` 放入项目的 `uni_modules` 目录；需要默认通话 UI 时同时安装 `uni_modules/em-callkit-app`（本插件是其依赖）。
 2. 在 `manifest.json` 中配置 App 模块、权限与平台参数。Android 宿主需声明 `INTERNET`、`ACCESS_NETWORK_STATE`、`RECORD_AUDIO`、`MODIFY_AUDIO_SETTINGS`；视频场景还需 `CAMERA`，使用蓝牙耳机时需 `BLUETOOTH` 和 `BLUETOOTH_CONNECT`。插件会在 Android 12+ 请求蓝牙运行时权限，拒绝蓝牙授权不会阻塞已获基础权限的普通通话。
 3. 配置自己的声网 App ID；启用 App Certificate 的项目还需要合法 Token。
 4. 制作 Android/iOS 自定义基座，或构建正式 App。
@@ -136,13 +125,13 @@ uni_modules/agora-rtc/
 不要把 Demo 的 `utils/agora-rtc.js` 复制到新项目。其他项目应直接引用插件正式入口：
 
 ```js
-import * as rtc from '@/uni_modules/agora-rtc/index.js'
-import { RtcCallSession } from '@/uni_modules/agora-rtc/rtc-call-session.js'
+import * as rtc from '@/uni_modules/easemob-agora-rtc-uts/index.js'
+import { RtcCallSession } from '@/uni_modules/easemob-agora-rtc-uts/session.js'
 ```
 
-Demo 中的旧路径只是兼容转发，不是插件对外依赖。
+Demo 中的旧路径只是兼容转发，不是插件对外依赖；默认 UI 组件请从 `em-callkit-app` 引用。
 
-## 4. 最快接入：默认通话 UI
+## 4. 最快接入：默认通话 UI（历史文档，已迁移）
 
 ### 4.1 一对一视频
 
@@ -169,7 +158,7 @@ Demo 中的旧路径只是兼容转发，不是插件对外依赖。
 </template>
 
 <script>
-import AgoraCallOneToOne from '@/uni_modules/agora-rtc/components/agora-call-one-to-one/agora-call-one-to-one.nvue'
+import AgoraCallOneToOne from '@/uni_modules/em-callkit-app/components/agora-call-one-to-one/agora-call-one-to-one.nvue'
 
 export default {
   components: { AgoraCallOneToOne },
@@ -247,7 +236,7 @@ export default {
 </template>
 
 <script>
-import AgoraCallGroup from '@/uni_modules/agora-rtc/components/agora-call-group/agora-call-group.nvue'
+import AgoraCallGroup from '@/uni_modules/em-callkit-app/components/agora-call-group/agora-call-group.nvue'
 export default {
   components: { AgoraCallGroup },
   methods: {
@@ -303,7 +292,7 @@ export default {
 
 这两个方法只管理本地预览，不等同于离开频道或停止远端音频。一对一组件会在 App 退后台时暂停呼叫铃音与 loading 动画，回前台后按当前呼叫状态恢复；销毁时移除对应监听。
 
-## 5. 默认 UI 公开契约
+## 5. 默认 UI 公开契约（历史文档，已迁移）
 
 ### 5.1 公共 Props
 
@@ -614,7 +603,7 @@ import {
   RtcCallSession,
   RTC_EVENT,
   RTC_ERROR_CATEGORY
-} from '@/uni_modules/agora-rtc/rtc-call-session.js'
+} from '@/uni_modules/easemob-agora-rtc-uts/rtc-call-session.js'
 
 const session = new RtcCallSession()
 
@@ -761,7 +750,7 @@ import {
   destroy,
   on,
   RTC_EVENT
-} from '@/uni_modules/agora-rtc/index.js'
+} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
 
 const offJoin = on(RTC_EVENT.JOIN_CHANNEL_SUCCESS, ({ uid }) => {
   console.log('joined', uid)
@@ -861,7 +850,7 @@ import {
   flushRtcLogs,
   clearRtcLogs,
   setRtcLoggingEnabled
-} from '@/uni_modules/agora-rtc/index.js'
+} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
 
 console.log(getRtcLogFilePath())
 await flushRtcLogs() // 导出或读取日志前等待当前队列落盘
@@ -961,7 +950,7 @@ await openPermissionSettings()
 import {
   RTC_ERROR_CATEGORY,
   openPermissionSettings
-} from '@/uni_modules/agora-rtc/index.js'
+} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
 
 function handleRtcError(error) {
   if (!error || error.category === RTC_ERROR_CATEGORY.CANCELLED) return
@@ -993,7 +982,7 @@ import {
   RTC_EVENT,
   RTC_CONNECTION_STATE,
   REMOTE_MEDIA_STATE
-} from '@/uni_modules/agora-rtc/index.js'
+} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
 ```
 
 ### 9.1 RTC_EVENT 与数据字段
@@ -1198,7 +1187,7 @@ if (view) {
 
 这些钩子目前未纳入稳定语义版本承诺；升级插件时请对照 `ui.d.ts` 的 `AgoraCallHooks`。
 
-不建议把直接修改 `uni_modules/agora-rtc` 源码作为默认业务定制方式，因为插件升级可能覆盖修改。
+不建议把直接修改 `uni_modules/easemob-agora-rtc-uts` 源码作为默认业务定制方式，因为插件升级可能覆盖修改。
 
 无论选择哪种方式，插件都不应包含：
 
@@ -1240,20 +1229,17 @@ if (view) {
 | 文件                      | 内容                                                                             |
 | ----------------------- | ------------------------------------------------------------------------------ |
 | `index.d.ts`            | `JoinChannelOptions`、`PermissionOptions`、`RtcEventMap`、`RtcError`、Facade 方法与常量 |
+| `session.d.ts`          | `RtcCallSession` 公共入口类型（来自 `rtc-call-session.d.ts`）                          |
 | `rtc-call-session.d.ts` | `SessionJoinOptions`、`RtcCallSession`                                          |
-| `ui.d.ts`               | `AgoraCallProps`、`AgoraCallOneToOneProps`、`AgoraCallGroupProps`、`AgoraCallTheme`、方法和事件名 |
+
+默认 UI 的类型契约已迁至 `uni_modules/em-callkit-app/src/ui/ui.d.ts`。
 
 ```ts
 import type {
   JoinChannelOptions,
   RtcEventMap,
   RtcError
-} from '@/uni_modules/agora-rtc/index'
-import type {
-  AgoraCallProps,
-  AgoraCallOneToOneProps,
-  AgoraCallMethods
-} from '@/uni_modules/agora-rtc/ui'
+} from '@/uni_modules/easemob-agora-rtc-uts/index'
 ```
 
 `.nvue` 组件的运行时导入仍使用实际 `.nvue` 路径；类型文件用于契约检查和业务 TypeScript 代码，不改变 UniApp 的组件编译规则。
@@ -1266,7 +1252,7 @@ import type {
 node --experimental-vm-modules --test tests/rtc-core.test.mjs
 ```
 
-当前 12 项测试覆盖 owner 隔离、跨 Session 退订、入房前初始静音、入房后的默认音频路由及其失败降级、日志文件名与脱敏、入房重入、断线重试、初始化取消和销毁异常恢复。JS 语法检查或桌面 Mock 通过不代表原生 RTC 已验证。Android/iOS 应分别覆盖：
+当前 20 项测试覆盖 owner 隔离、跨 Session 退订、入房前初始静音、入房后的默认音频路由及其失败降级、日志文件名与脱敏、入房重入、断线重试、初始化取消和销毁异常恢复。JS 语法检查或桌面 Mock 通过不代表原生 RTC 已验证。Android/iOS 应分别覆盖：
 
 ### 权限
 
@@ -1366,4 +1352,4 @@ JS 资源更新不会修改已安装基座中的原生代码。重新制作并�
 
 ---
 
-默认 UI 的完整类型见 `ui.d.ts`，无头控制器见 `rtc-call-session.d.ts`，底层 API 与事件见 `index.d.ts`。如运行时行为与文档不一致，以当前源码和双端真机验证结果为准，并同步修正文档。
+默认 UI 的完整类型见 `uni_modules/em-callkit-app/src/ui/ui.d.ts`，无头控制器见 `session.d.ts`（类型定义在 `rtc-call-session.d.ts`），底层 API 与事件见 `index.d.ts`。如运行时行为与文档不一致，以当前源码和双端真机验证结果为准，并同步修正文档。

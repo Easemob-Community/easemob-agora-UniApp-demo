@@ -12,7 +12,7 @@
  * 误毁新页面刚创建的 Engine。省略 owner 时保持旧的“无条件销毁”语义。
  */
 // 必须导入插件根模块以生成 UTS 代理；不能直接导入 utssdk 内部文件。
-import * as native from '@/uni_modules/agora-rtc'
+import * as native from '@/uni_modules/easemob-agora-rtc-uts'
 
 import {
   RTC_CONNECTION_STATE,
@@ -497,7 +497,12 @@ function enqueueEngineCall(operation, invoke, owner, details = {}) {
 }
 
 export async function startPreview(owner) {
-  return enqueueEngineCall('startPreview', () => native.startPreview(), owner)
+  // startPreview 也用于「未入房的本地预览」：Agora 要求先 enableVideo，
+  // 否则 setupLocalVideo 不生效，界面只剩黑屏。enableVideo 幂等，可重复调用。
+  return enqueueEngineCall('startPreview', () => {
+    const videoResult = native.enableVideo()
+    return videoResult === 0 ? native.startPreview() : videoResult
+  }, owner)
 }
 
 export async function stopPreview(owner) {

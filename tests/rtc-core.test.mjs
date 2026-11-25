@@ -52,7 +52,7 @@ async function createRuntime() {
     }
   }
   const names = [
-    'joinChannel', 'leaveChannel', 'startPreview', 'stopPreview',
+    'joinChannel', 'leaveChannel', 'startPreview', 'stopPreview', 'enableVideo',
     'enableLocalAudio', 'enableLocalVideo', 'muteLocalAudioStream',
     'muteLocalVideoStream', 'switchCamera', 'setEnableSpeakerphone'
   ]
@@ -86,9 +86,9 @@ async function createRuntime() {
     const absolute = path.resolve(ROOT, filename)
     if (cache.has(absolute)) return cache.get(absolute)
     let source = fs.readFileSync(absolute, 'utf8')
-    if (filename === 'uni_modules/agora-rtc/index.js') {
+    if (filename === 'uni_modules/easemob-agora-rtc-uts/index.js') {
       source = source.replace(
-        "import * as native from '@/uni_modules/agora-rtc'",
+        "import * as native from '@/uni_modules/easemob-agora-rtc-uts'",
         'const native = globalThis.__native'
       )
     }
@@ -103,15 +103,15 @@ async function createRuntime() {
     return module
   }
 
-  const constants = await load('uni_modules/agora-rtc/rtc-constants.js')
+  const constants = await load('uni_modules/easemob-agora-rtc-uts/rtc-constants.js')
   await constants.evaluate()
-  const errors = await load('uni_modules/agora-rtc/rtc-errors.js')
+  const errors = await load('uni_modules/easemob-agora-rtc-uts/rtc-errors.js')
   await errors.evaluate()
-  const facade = await load('uni_modules/agora-rtc/index.js')
+  const facade = await load('uni_modules/easemob-agora-rtc-uts/index.js')
   await facade.evaluate()
-  const sessionModule = await load('uni_modules/agora-rtc/rtc-call-session.js')
+  const sessionModule = await load('uni_modules/easemob-agora-rtc-uts/session.js')
   await sessionModule.evaluate()
-  const mixinModule = await load('uni_modules/agora-rtc/mixins/call-component.js')
+  const mixinModule = await load('uni_modules/em-callkit-app/mixins/call-ui.js')
   await mixinModule.evaluate()
 
   return {
@@ -534,7 +534,7 @@ test('本地日志使用 easemob-rtc.log、统一调用 ID 并脱敏 Token', asy
       }
     }
   })
-  const filename = path.resolve(ROOT, 'uni_modules/agora-rtc/rtc-logger.js')
+  const filename = path.resolve(ROOT, 'uni_modules/easemob-agora-rtc-uts/rtc-logger.js')
   const module = new vm.SourceTextModule(fs.readFileSync(filename, 'utf8'), { context, identifier: filename })
   await module.link(() => assert.fail('logger must not have external imports'))
   await module.evaluate()
