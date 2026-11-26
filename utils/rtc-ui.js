@@ -1,4 +1,4 @@
-import { openPermissionSettings, RTC_ERROR_CATEGORY } from '../uni_modules/easemob-agora-rtc-uts/index.js'
+import { openPermissionSettings, RTC_ERROR_CATEGORY } from '../uni_modules/em-agora-rtc-uts/index.js'
 
 /** Demo 统一错误展示；权限错误提供系统设置入口。 */
 export function showRtcError(error) {

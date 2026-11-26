@@ -1,6 +1,6 @@
 # em-callkit-app
 
-环信 CallKit 的 UniApp Android/iOS 适配插件，基于 `easemob-websdk 5.x` 和 `easemob-agora-rtc-uts`。
+环信 CallKit 的 UniApp Android/iOS 适配插件，基于 `easemob-websdk 5.x` 和 `em-agora-rtc-uts`。
 
 > **本 demo 内置副本说明**：demo 只包含默认通话 UI 子集（3 个 `.nvue` 组件、`mixins/call-ui.js`、
 > `src/ui/ui.d.ts`、`static/`），不包含 `src/index.ts`、`em-call-stage` 和 `em-call-video-view`。
@@ -23,7 +23,7 @@
 | 依赖 | 形态 | 谁装 |
 |---|---|---|
 | `em-callkit-app` | uni_modules 插件 | 复制/插件市场导入 |
-| `easemob-agora-rtc-uts` | uni_modules 插件（UTS 原生） | 见下方说明 |
+| `em-agora-rtc-uts` | uni_modules 插件（UTS 原生） | 见下方说明 |
 | `easemob-websdk@^5` | npm | **宿主** `npm i` |
 | `@easemob-community/callkit-core-v5` | npm | **宿主** `npm i` |
 
@@ -232,7 +232,7 @@ await callkit.core.inviteGroupCall({
 
 `packages/callkit-uniapp-app` 本身就是可运行的 HBuilderX 工程（`App.vue` / `pages.json` / `pages/index` / `pages/call`），演示「登录 → 单聊外呼 / 群聊外呼 → 来电自动进通话页 → 挂断返回」全流程，可直接对照抄 `common/callkit.ts` 的接入方式。
 
-`uni_modules/easemob-agora-rtc-uts` 是 UTS 原生插件，**必须打自定义调试基座**；标准基座会报 `Agora RTC 4.x not found` 并导致通话页白屏。
+`uni_modules/em-agora-rtc-uts` 是 UTS 原生插件，**必须打自定义调试基座**；标准基座会报 `Agora RTC 4.x not found` 并导致通话页白屏。
 
 ## 约束
 

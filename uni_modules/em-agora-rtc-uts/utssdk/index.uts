@@ -39,4 +39,17 @@ export {
 } from './app-ios/index.uts'
 // #endif
 
+// uni-app x 标准模式组件的原生视图类只在 uni-app x 中存在。
+// #ifdef APP-ANDROID
+// #ifdef UNI-APP-X
+export { AgoraVideoView } from './app-android/index.uts'
+// #endif
+// #endif
+
+// #ifdef APP-IOS
+// #ifdef UNI-APP-X
+export { AgoraVideoView } from './app-ios/index.uts'
+// #endif
+// #endif
+
 export * from './interface.uts'

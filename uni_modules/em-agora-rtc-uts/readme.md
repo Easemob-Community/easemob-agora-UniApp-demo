@@ -1,20 +1,22 @@
-# easemob-agora-rtc-uts
+# em-agora-rtc-uts
 
-声网 RTC 4.x 的 UniApp UTS 插件，提供 Android/iOS 原生 RTC 桥接、Promise JS Facade 与无头通话控制器。一对一/一对多默认通话 UI 已迁移至 `em-callkit-app`。
+声网 RTC 4.x 的 UniApp UTS 插件，提供 Android/iOS 原生 RTC 桥接、Promise JS Facade 与无头通话控制器，同时支持传统 uni-app（nvue）与 uni-app x。一对一/一对多默认通话 UI 已迁移至 `em-callkit-app`。
 
 当前原生 SDK 版本：**Agora RTC 4.5.2**。
 
 > 本插件包含原生代码和第三方 SDK，只能运行在包含该插件的 App 自定义基座或正式 App 中。标准基座、H5 和小程序不能运行当前原生 RTC 实现。
 >
-> **UI 已迁移**：自 2.0.0 起，`agora-call-one-to-one`、`agora-call-group`、图标、UI mixin 与铃声位于 `em-callkit-app`。本文件第 4、5 章为历史文档，仅作迁移参考；新接入请直接使用 `em-callkit-app` 的组件。
+> **UI 已迁移**：`agora-call-one-to-one`、`agora-call-group`、图标、UI mixin 与铃声已拆分到独立插件 `em-callkit-app`。第 4、5 章只说明迁移去向；新接入请直接安装并使用 `em-callkit-app`。
+>
+> **uni-app x**：HBuilderX 4.31+ 可用。原生视频组件使用标准模式 `components/agora-video-view/agora-video-view.uvue`，RTC API 直接调用 UTS 入口。JS Facade、`RtcCallSession` 与本地日志文件面向传统 uni-app，uni-app x 接入方式见 10.6。
 
 ## 目录
 
 - [1. 能力与边界](#1-能力与边界)
 - [2. 架构与目录](#2-架构与目录)
 - [3. 环境与安装](#3-环境与安装)
-- [4. 最快接入：默认通话 UI（历史）](#4-最快接入默认通话-ui历史文档已迁移)
-- [5. 默认 UI 公开契约（历史）](#5-默认-ui-公开契约历史文档已迁移)
+- [4. 默认通话 UI（已迁移）](#4-默认通话-ui已迁移)
+- [5. 默认 UI 公开契约（已迁移）](#5-默认-ui-公开契约已迁移)
 - [6. 无头接入：RtcCallSession](#6-无头接入rtccallsession)
 - [7. 底层接入：JS Facade](#7-底层接入js-facade)
 - [8. 权限与错误处理](#8-权限与错误处理)
@@ -40,7 +42,8 @@
 - Promise 参数校验、原生返回码检查、入房结果等待、超时和取消语义。
 - `RtcCallSession` 无头控制器。
 - 一对一、一对多默认 UI 已迁移至 `em-callkit-app`，本插件只保留引擎能力。
-- Android `SurfaceView`/可选 `TextureView`，iOS 原生 `UIView` 视频渲染。
+- Android 默认 `TextureView`（uni-app x 页面里 `SurfaceView` 会被窗口层遮挡而黑屏），可显式改用 `surface`；iOS 原生 `UIView` 视频渲染。
+- 同一套原生桥同时服务传统 uni-app（nvue 兼容模式组件）与 uni-app x（uvue 标准模式组件）。
 - TypeScript 声明文件。
 
 ### 当前不包含
@@ -69,7 +72,7 @@
 也可以跳过默认 UI，直接在自定义页面中使用 `RtcCallSession`；需要更底层控制时才直接使用 JS Facade。
 
 ```text
-uni_modules/easemob-agora-rtc-uts/
+uni_modules/em-agora-rtc-uts/
 ├── index.js                         # 公共 JS Facade，推荐底层入口
 ├── index.d.ts                       # Facade、事件、错误和常量类型
 ├── session.js                       # RtcCallSession 公共入口
@@ -78,16 +81,19 @@ uni_modules/easemob-agora-rtc-uts/
 ├── rtc-logger.js                    # easemob-rtc.log 本地诊断日志
 ├── rtc-constants.js                 # 事件、连接、媒体和错误常量
 ├── rtc-errors.js                    # RtcError 与原生错误分类
+├── components/
+│   └── agora-video-view/
+│       └── agora-video-view.uvue    # uni-app x 标准模式视频组件（native-view）
 └── utssdk/
     ├── index.uts                    # 平台条件导出，供 UTS 代理生成
     ├── interface.uts                # 原生桥公共类型
     ├── app-android/
-    │   ├── index.uts                # Android RTC 桥
-    │   ├── index.vue                # Android agora-video-view
+    │   ├── index.uts                # Android RTC 桥（含 AgoraVideoView 原生视图类）
+    │   ├── index.vue                # Android agora-video-view（uni-app nvue）
     │   └── config.json              # Maven、minSdk、ABI
     └── app-ios/
-        ├── index.uts                # iOS RTC 桥
-        ├── index.vue                # iOS agora-video-view
+        ├── index.uts                # iOS RTC 桥（含 AgoraVideoView 原生视图类）
+        ├── index.vue                # iOS agora-video-view（uni-app nvue）
         ├── Info.plist               # 权限文案兜底
         └── config.json              # CocoaPods、deployment target
 ```
@@ -108,16 +114,16 @@ uni_modules/easemob-agora-rtc-uts/
 
 | 项目        | 要求                                    |
 | --------- | ------------------------------------- |
-| HBuilderX | 按 `package.json` 为 `^4.0.0`；建议使用当前稳定版 |
+| HBuilderX | 按 `package.json` 为 `^4.0.0`；uni-app x 需 `^4.31.0`；建议使用当前稳定版 |
 | Android   | minSdk 21；当前配置仅 `arm64-v8a`           |
-| iOS       | deployment target iOS 13.0            |
-| 页面        | 原生视频组件所在宿主必须使用 `.nvue`                |
+| iOS       | deployment target iOS 16.0            |
+| 页面        | uni-app：原生视频组件所在宿主必须使用 `.nvue`；uni-app x：使用 `.uvue` 页面 |
 | 运行环境      | 包含本插件的自定义基座或正式 App                    |
 
 ### 安装
 
-1. 将 `uni_modules/easemob-agora-rtc-uts` 放入项目的 `uni_modules` 目录；需要默认通话 UI 时同时安装 `uni_modules/em-callkit-app`（本插件是其依赖）。
-2. 在 `manifest.json` 中配置 App 模块、权限与平台参数。Android 宿主需声明 `INTERNET`、`ACCESS_NETWORK_STATE`、`RECORD_AUDIO`、`MODIFY_AUDIO_SETTINGS`；视频场景还需 `CAMERA`，使用蓝牙耳机时需 `BLUETOOTH` 和 `BLUETOOTH_CONNECT`。插件会在 Android 12+ 请求蓝牙运行时权限，拒绝蓝牙授权不会阻塞已获基础权限的普通通话。
+1. 将 `uni_modules/em-agora-rtc-uts` 放入项目的 `uni_modules` 目录；需要默认通话 UI 时同时安装 `uni_modules/em-callkit-app`（本插件是其依赖）。
+2. 在 `manifest.json` 中配置 App 模块与平台参数。插件的 `utssdk/app-android/AndroidManifest.xml` 已内置声明 `INTERNET`、`ACCESS_NETWORK_STATE`、`ACCESS_WIFI_STATE`、`CAMERA`、`RECORD_AUDIO`、`MODIFY_AUDIO_SETTINGS`、`BLUETOOTH`、`BLUETOOTH_CONNECT`，打包时会自动合并，无需重复声明；若宿主用 `excludePermissions` 强制移除，需自行加回，否则运行时申请权限会抛 `IllegalStateException`。插件会在 Android 12+ 请求蓝牙运行时权限，拒绝蓝牙授权不会阻塞已获基础权限的普通通话。
 3. 配置自己的声网 App ID；启用 App Certificate 的项目还需要合法 Token。
 4. 制作 Android/iOS 自定义基座，或构建正式 App。
 5. 使用真机运行并验证音频、视频、权限和生命周期。
@@ -125,476 +131,34 @@ uni_modules/easemob-agora-rtc-uts/
 不要把 Demo 的 `utils/agora-rtc.js` 复制到新项目。其他项目应直接引用插件正式入口：
 
 ```js
-import * as rtc from '@/uni_modules/easemob-agora-rtc-uts/index.js'
-import { RtcCallSession } from '@/uni_modules/easemob-agora-rtc-uts/session.js'
+import * as rtc from '@/uni_modules/em-agora-rtc-uts/index.js'
+import { RtcCallSession } from '@/uni_modules/em-agora-rtc-uts/session.js'
 ```
 
 Demo 中的旧路径只是兼容转发，不是插件对外依赖；默认 UI 组件请从 `em-callkit-app` 引用。
 
-## 4. 最快接入：默认通话 UI（历史文档，已迁移）
+## 4. 默认通话 UI（已迁移）
 
-### 4.1 一对一视频
+一对一 / 一对多默认通话 UI 已拆分为独立插件 `em-callkit-app`，`agora-call-one-to-one`、`agora-call-group`、`agora-call-icon`、UI mixin、图标与铃音均由该插件提供。
 
-宿主页面必须是 `.nvue`：
+需要默认 UI 时，请同时安装 `em-callkit-app` 插件，并从其目录引用组件：
 
-```vue
-<template>
-  <view class="page">
-    <agora-call-one-to-one
-      v-if="active"
-      ref="call"
-      :app-id="appId"
-      :channel-name="channelName"
-      :token="token"
-      :uid="0"
-      media-type="video"
-      title="一对一视频通话"
-      :auto-join="true"
-      @joined="onJoined"
-      @error="onError"
-      @hangup="onHangup"
-    />
-  </view>
-</template>
-
-<script>
+```js
 import AgoraCallOneToOne from '@/uni_modules/em-callkit-app/components/agora-call-one-to-one/agora-call-one-to-one.nvue'
-
-export default {
-  components: { AgoraCallOneToOne },
-  data() {
-    return {
-      active: true,
-      appId: 'YOUR_APP_ID',
-      channelName: 'demo-room',
-      // 仅演示字段。生产环境应由宿主向服务端获取，不能硬编码长期 Token。
-      token: ''
-    }
-  },
-  methods: {
-    onJoined({ uid }) {
-      console.log('joined, uid =', uid)
-    },
-    onError(error) {
-      console.error(error.category, error.code, error.message)
-    },
-    onHangup() {
-      // 路由由宿主决定，组件不会自行 navigateBack。
-      this.active = false
-    }
-  }
-}
-</script>
-
-<style>
-.page { flex: 1; }
-</style>
-```
-
-一对一组件只跟踪第一个远端用户，适用于严格的一对一场景，不应当作多人网格使用。**当前版本通过 `SMALL_WINDOW_DRAGGABLE = false` 暂停小窗拖动，小窗固定在默认位置，仅保留点击交换主/小窗；恢复拖动时把该常量改回 `true`。** 视频模式采用全屏远端主画面和 `100px × 140px` 悬浮小窗；拖动恢复后使用 nvue 绝对定位（`left`/`top`）和触摸事件实现全屏拖动，自动限制在可视区域内，点击仍可交换主/小窗，不依赖 `movable-view`。拖动时 JS 只负责触摸坐标、边界限制和点击判定，`touchmove` 按 `requestAnimationFrame` 合并；Android 原生组件用 `setTranslationX/Y`、iOS 用 `UIView.transform` 移动同尺寸小窗父容器，不触发布局；`touchend` 提交最终 `left`/`top` 并清零 translation。原生拖动不可用时自动回退到布局拖动。修改原生拖动接口后必须重新制作自定义基座。小窗容器不要加边框：原生圆角裁剪会按父容器尺寸匹配，1px 边框会造成尺寸不一致而失效；圆角通过原生 `cornerRadius` 交给父容器 outline 裁剪，不能只依赖外层 view 的 `overflow: hidden`。远端尚未加入时不显示悬浮小窗。
-
-### 4.2 一对一纯语音
-
-```vue
-<agora-call-one-to-one
-  :app-id="appId"
-  :channel-name="channelName"
-  :token="token"
-  :uid="0"
-  media-type="audio"
-  title="语音通话"
-  @error="onError"
-  @hangup="active = false"
-/>
-```
-
-`media-type="audio"` 会同时保证：
-
-- 只申请 `{ audio: true, video: false }`。
-- 不发布本地视频。
-- 不自动订阅远端视频。
-- 不初始化本地视频预览。
-
-### 4.3 一对多视频或语音
-
-```vue
-<template>
-  <agora-call-group
-    ref="call"
-    :app-id="appId"
-    :channel-name="channelName"
-    :token="token"
-    :uid="0"
-    media-type="video"
-    :columns="3"
-    :max-remote-users="8"
-    title="多人通话"
-    @remote-user-click="onRemoteUserClick"
-    @error="onError"
-    @hangup="active = false"
-  />
-</template>
-
-<script>
 import AgoraCallGroup from '@/uni_modules/em-callkit-app/components/agora-call-group/agora-call-group.nvue'
-export default {
-  components: { AgoraCallGroup },
-  methods: {
-    onRemoteUserClick({ uid }) {
-      console.log('remote user:', uid)
-    }
-  }
-}
-</script>
 ```
 
-纯语音时改为 `media-type="audio"`，组件会展示音频卡片，不创建 RTC 视频采集流程。
+组件 props、事件、插槽、主题、铃音与图标定制见插件市场 `em-callkit-app` 的文档。本插件只提供引擎、原生视频组件与 `RtcCallSession`。
 
-### 4.4 手动入房
+## 5. 默认 UI 公开契约（已迁移）
 
-```vue
-<agora-call-one-to-one
-  ref="call"
-  v-bind="credentials"
-  :auto-join="false"
-  media-type="video"
-/>
-```
-
-```js
-// 等用户点击、服务端返回 Token 或前置业务校验完成后调用。
-try {
-  const result = await this.$refs.call.join()
-  if (result) console.log('真正入房成功', result.uid)
-} catch (error) {
-  // 同时会收到组件 error 事件；这里可执行宿主级恢复逻辑。
-}
-```
-
-当 `autoJoin=false` 时，默认控制区提供“加入通话”按钮；失败后默认提供“重试”入口。也可以通过 ref 自行调用。
-
-### 4.5 后台与前台预览
-
-默认组件不会替业务页面决定路由和后台策略。视频宿主可按需调用：
-
-```js
-export default {
-  onHide() {
-    const call = this.$refs.call
-    if (call) call.suspendPreview().catch(() => {})
-  },
-  onShow() {
-    const call = this.$refs.call
-    if (call) call.resumePreview().catch(() => {})
-  }
-}
-```
-
-这两个方法只管理本地预览，不等同于离开频道或停止远端音频。一对一组件会在 App 退后台时暂停呼叫铃音与 loading 动画，回前台后按当前呼叫状态恢复；销毁时移除对应监听。
-
-## 5. 默认 UI 公开契约（历史文档，已迁移）
-
-### 5.1 公共 Props
-
-| Prop                | 类型                   | 默认值       | 说明                              |
-| ------------------- | -------------------- | --------- | ------------------------------- |
-| `appId`             | String               | `''`      | 声网项目 App ID，入房前必填               |
-| `channelName`       | String               | `''`      | 频道名，入房前必填                       |
-| `token`             | String               | `''`      | 测试模式可空；启用证书时传匹配频道与 UID 的 Token  |
-| `uid`               | Number/String        | `0`       | 会转成 Number；0 由 SDK 分配，合法范围见入房参数 |
-| `mediaType`         | `'audio' \| 'video'` | `'video'` | 决定权限、发布/订阅视频和默认布局               |
-| `autoJoin`          | Boolean              | `true`    | 挂载后自动入房；false 时手动调用 `join()`    |
-| `title`             | String               | `''`      | 默认标题；空值使用场景标题                   |
-| `showHeader`        | Boolean              | `true`    | 是否显示默认头部区域                      |
-| `showControls`      | Boolean              | `true`    | 是否显示默认控制栏；不影响 `control-extra`   |
-| `initialAudioMuted` | Boolean              | `false`   | 原生入房前静音本地音频推流，避免短暂发布            |
-| `initialVideoMuted` | Boolean              | `false`   | 原生入房前关闭本地视频采集并静音视频推流            |
-| `videoEncoderWidth` | Number               | `960`     | 视频编码宽度，入房前生效                    |
-| `videoEncoderHeight` | Number              | `540`     | 视频编码高度，入房前生效                    |
-| `videoEncoderFrameRate` | Number          | `24`      | 支持 1/7/10/15/24/30/60 fps；Adaptive 方向和标准码率 |
-| `theme`             | Object               | `{}`      | 受约束的运行时主题，字段见下表                 |
-
-**视频编码配置：** Android/iOS 均在 `enableVideo()` 前调用 `setVideoEncoderConfiguration()`。一对一和一对多默认均为 960×540@24；Adaptive 模式下输出方向跟随采集方向，竖屏采集时按 540×960 的竖屏方向输出，配置中的宽高不表示固定横屏。
-
-**参数变更规则：** 入房参数应在组件创建或 `join()` 前确定。不要在通话中直接修改 `appId`、`channelName`、`token`、`uid` 并期待组件自动重建 Engine。需要切换频道时，先结束并销毁当前组件，再创建新通话。
-
-### 5.2 一对多额外 Props
-
-| Prop              | 类型     | 默认值   | 说明                                        |
-| ----------------- | ------ | ----- | ----------------------------------------- |
-| `columns`         | Number | `3`   | 网格列数上限，运行时归一到 1～4；默认皮肤最多按一行三个排列           |
-| `maxRemoteUsers`  | Number | `0`   | 默认 UI 最多展示多少个远端用户；0 不限制                   |
-| `cardAspectRatio` | Number | `3/4` | 网格卡片宽高比（宽 / 高）；展开主窗口优先跟随视频流比例，拿不到尺寸时回退该比例 |
-
-默认所有成员都在网格中：两个用户一行两个，超过两个一行三个。点击任意网格视频会把它展开到顶部主窗口：宽度占满全屏，高度按该成员实际视频流的宽高比计算（本地预览为 uid=0 的流）；拿不到尺寸时回退 `cardAspectRatio`。其余成员在底部一行三个；点击底部卡片可与主窗口切换，点击主窗口则收回网格。`remote-user-click` 事件在远端卡片被点击时发出，宿主可据此做业务埋点。
-
-展开主窗口的宽高比来自原生 `videoSizeChanged` 事件（Android `onVideoSizeChanged`、iOS `videoSizeChangedOf`，已按 rotation 归一）；流比例算出的高度如果会超出“头部 + 控制栏 + 底部一行网格”的可视空间，会以该空间为上限截断，避免把底部网格顶出屏幕。主窗口和网格卡片都使用 `hidden` 铺满。
-
-`maxRemoteUsers` 不包含本地用户。被隐藏的用户仍可能按照入房配置被订阅，默认 UI 会显示“另有 N 人未显示”；大房间需要自行设计订阅与分页策略。
-
-### 5.2.1 一对一呼叫页
-
-一对一组件在“开始入房 / 已入房但远端尚未加入”时展示微信式呼叫页：背景（视频模式为本地预览，音频模式为深色或自定义背景图）、被叫头像、姓名和三点 loading。远端加入后自动隐藏；它只消费展示数据，不参与邀请、振铃、接听/拒接等业务信令。
-
-| Prop | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `remoteName` | String | `''` | 被叫显示名；为空时显示“对方”。RTC 不提供昵称，必须由业务传入 |
-| `remoteAvatar` | String | `''` | 被叫头像 URL；为空或加载失败时显示内置用户图标 |
-| `showCalling` | Boolean | `true` | 是否展示呼叫页；false 时回退到原等待状态 |
-| `showCallingLoading` | Boolean | `true` | 是否显示三点 loading |
-| `callingText` | String | `''` | 姓名下方的可选文案，支持 `{name}` 占位，例如 `正在呼叫 {name}` |
-| `callingBackground` | String | `''` | 呼叫页背景图；音频建议传预模糊图 |
-| `callingHangupText` | String | `'取消'` | 呼叫页挂断按钮文案 |
-
-显示时机：`joining`（含权限申请/初始化）、`joined && !remoteUid`，或 `callDirection='incoming' && ringing=true`（未入房的来电邀请），且 `showCalling=true`、无错误、不在重连。远端首次加入后不再展示；远端离线后回到普通等待状态，不会重新弹出呼叫页。错误和重连提示优先于呼叫页。
-
-| Slot | 作用域 | 说明 |
-| --- | --- | --- |
-| `calling` | `{ name, avatar, state }` | 替换整个呼叫页内容（含背景） |
-| `calling-background` | `{ avatar }` | 替换背景层 |
-| `calling-avatar` | `{ name, avatar }` | 替换被叫头像 |
-| `calling-name` | `{ name }` | 替换被叫姓名 |
-| `calling-loading` | `{ phase }` | 替换 loading；phase 0～2 |
-
-```vue
-<agora-call-one-to-one
-  v-bind="credentials"
-  media-type="video"
-  :remote-name="callee.name"
-  :remote-avatar="callee.avatar"
-  calling-text="正在呼叫…"
-  @user-joined="onAnswered"
-  @hangup="active = false"
-/>
-```
-
-`remoteName` 只影响展示；真正的呼叫邀请、振铃时机、接听/拒接和呼叫超时由宿主信令层负责。nvue 不支持可靠的 CSS 模糊，音频背景请传入预模糊图；视频模式默认直接使用本地预览，并叠加可配置遮罩。
-
-### 5.2.2 一对一振铃
-
-插件内置两支铃音，位于 `static/ringtones/`：
-
-| 文件 | 用途 |
-| --- | --- |
-| `outgoing.mp3` | 主叫等待对方接听 |
-| `incoming.mp3` | 被叫来电振铃 |
-
-| Prop | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `outgoingRingtone` | String | 内置 `outgoing.mp3` | 主叫铃音；支持本地路径或远程 URL，外部可替换 |
-| `incomingRingtone` | String | 内置 `incoming.mp3` | 被叫铃音；支持本地路径或远程 URL，外部可替换 |
-| `ringtoneEnabled` | Boolean | `true` | 铃音总开关 |
-| `ringtoneVolume` | Number | `1` | 音量，0～1 |
-| `ringtoneLoop` | Boolean | `true` | 是否循环播放 |
-| `ringtoneObeyMuteSwitch` | Boolean | `true` | iOS 是否遵循静音开关 |
-| `callDirection` | `'outgoing' \| 'incoming'` | `'outgoing'` | 决定使用哪支默认铃音 |
-| `ringing` | Boolean | `false` | 入局振铃状态，由宿主信令控制 |
-
-行为规则：
-
-- 出局：进入 `joining` 或已入房但远端未加入时播放；即使 `showCalling=false` 也会响铃。远端加入、离房、错误、重连或销毁时立即停止。
-- 入局：仅当 `callDirection='incoming'` 且宿主设置 `ringing=true` 时播放；此时即使尚未入房也会展示呼叫页。开始接听/入房、拒接、超时、挂断或销毁时停止；开始 `join()` 后即使 `ringing` 仍为 true 也会自动停铃。插件不自行推断来电。
-- 单组件只使用一个 `uni.createInnerAudioContext()`；切换曲目先 `stop()`，禁止两支铃音叠加。
-- 铃音只做本地播放，不进入 RTC 采集/发布链路；接通前先停铃，避免被麦克风采集。
-- 自定义资源加载失败会记录 `RINGTONE ERROR` 并回退到内置铃音；仍失败则静默降级，不阻塞通话。
-
-外部替换：
-
-```vue
-<agora-call-one-to-one
-  v-bind="credentials"
-  outgoing-ringtone="https://cdn.example.com/ring/outgoing.mp3"
-  incoming-ringtone="/static/ringtones/custom-incoming.mp3"
-/>
-```
-
-- 当前内置文件为 320kbps 立体声，约 0.5 MB/支；正式发布建议压到 96～128kbps 单声道。
-- iOS 默认遵循静音开关；产品需要在静音下也响铃时设置 `:ringtone-obey-mute-switch="false"`。
-- 远程资源需业务保证可访问，并明确缓存和失败回退策略。
-
-### 5.2.3 通话时长、视频 chrome 与常亮
-
-| Prop | 类型 | 默认值 | 说明 |
-| --- | --- | --- | --- |
-| `showDuration` | Boolean | `true` | 是否显示通话时长 |
-| `durationPlacement` | `'top' \| 'center'` | `'top'` | 默认顶部居中 |
-| `durationStart` | `'remote-joined' \| 'local-joined'` | `'remote-joined'` | 计时起点 |
-| `chromeAutoHide` | Boolean | `true` | 仅视频通话生效；音频始终显示 |
-| `chromeAutoHideDelay` | Number | `10000` | 视频通话自动隐藏延迟，毫秒 |
-| `keepScreenOn` | Boolean | `true` | 音频、视频通话都保持常亮 |
-
-行为：
-
-- 时长默认在第一个远端用户加入后开始；等待阶段显示呼叫页。
-- 格式为 `MM:SS`，超过 1 小时为 `H:MM:SS`；重连不重置。
-- 视频通话点击画面中央切换顶部/底部 chrome；默认 10 秒无操作自动隐藏；操作控件、错误、重连会重置或强制显示。
-- 音频通话顶部和底部始终显示，不响应点击隐藏和自动隐藏。
-- 音视频通话都保持屏幕常亮；离房、错误、销毁时恢复，回到前台重新应用。
-- 事件 `chrome-visibility-change` 返回 `{ visible, reason }`，`reason` 为 `auto` / `tap` / `force` / `api`。
-
-> 当前版本先实现全屏通话的时长、视频 chrome 和常亮；全局缩小浮窗与缩小态属于后续 Phase 2，尚未在本组件中实现。
-
-### 5.3 Theme
-
-| 字段                           | 作用                      |
-| ---------------------------- | ----------------------- |
-| `backgroundColor`            | 通话根容器背景                 |
-| `headerBackgroundColor`      | 头部背景                    |
-| `cardBackgroundColor`        | 一对多视频卡片背景               |
-| `textColor`                  | 标题、控制按钮文字等主要文字颜色        |
-| `mutedTextColor`             | 占位、控制按钮状态、时长、副标题等次要文字颜色 |
-| `statusTextColor`            | 状态文案颜色                  |
-| `errorTextColor`             | 错误文案颜色                  |
-| `placeholderBackgroundColor` | 无视频占位背景                 |
-| `controlBackgroundColor`     | 控制按钮默认背景                |
-| `controlMutedColor`          | 控制按钮关闭态背景               |
-| `accentColor`                | 强调色：加入/重试按钮、占位头像等       |
-| `dangerColor`                | 结束通话按钮                  |
-| `callingBackgroundColor`     | 呼叫页背景（音频无背景图时）           |
-| `callingScrimColor`          | 呼叫页遮罩色（视频叠在预览上、音频叠在背景图上） |
-| `callingNameColor`           | 呼叫页姓名颜色                 |
-| `callingLoadingColor`        | 呼叫页 loading 点颜色          |
-| `callingAvatarBackgroundColor` | 呼叫页头像占位背景               |
-
-```vue
-<agora-call-one-to-one
-  v-bind="credentials"
-  :theme="{
-    backgroundColor: '#111827',
-    headerBackgroundColor: '#1f2937',
-    textColor: '#f9fafb',
-    accentColor: '#6366f1',
-    dangerColor: '#dc2626'
-  }"
-/>
-```
-
-nvue 不支持完整 Web CSS。主题不承诺 CSS 变量、复杂选择器、Web 样式穿透或任意布局修改；复杂视觉差异请使用插槽、复制皮肤或自建 UI。
-
-### 5.4 Slots
-
-| Slot                 | 一对一 | 一对多 | 用途                                          |
-| -------------------- | --- | --- | ------------------------------------------- |
-| `header`             | ✓   | ✓   | 替换头部                                        |
-| `status`             | ✓   | ✓   | 普通状态区域                                      |
-| `waiting`            | ✓   | —   | 已入房、等待对方                                    |
-| `calling`            | ✓   | —   | 一对一呼叫页整体内容（含背景）                             |
-| `calling-background` | ✓   | —   | 呼叫页背景层（音频建议传预模糊图）                           |
-| `calling-avatar`     | ✓   | —   | 呼叫页被叫头像                                     |
-| `calling-name`       | ✓   | —   | 呼叫页被叫姓名                                     |
-| `calling-loading`    | ✓   | —   | 呼叫页 loading（作用域含 `phase`）                     |
-| `empty`              | —   | ✓   | 多人房间暂无远端成员                                  |
-| `loading`            | ✓   | ✓   | 入房中                                         |
-| `error`              | ✓   | ✓   | 普通错误状态                                      |
-| `permission-denied`  | ✓   | ✓   | 权限错误状态                                      |
-| `local-placeholder`  | ✓   | ✓   | 本地无视频/音频占位                                  |
-| `remote-placeholder` | ✓   | ✓   | 远端无视频/音频占位                                  |
-| `local-overlay`      | ✓   | ✓   | 本地画面上的业务信息层                                 |
-| `remote-overlay`     | ✓   | ✓   | 远端画面上的业务信息层                                 |
-| `controls`           | ✓   | ✓   | 整体替换默认控制按钮                                  |
-| `audio-icon`         | ✓   | ✓   | 替换麦克风图标；作用域含 `muted`                        |
-| `speaker-icon`       | ✓   | ✓   | 替换扬声器/听筒图标；开关同一个按钮，图标随当前路由变化，作用域含 `enabled` |
-| `video-icon`         | ✓   | ✓   | 替换摄像头图标；作用域含 `muted`                        |
-| `camera-icon`        | ✓   | ✓   | 替换前后摄像头切换图标                                 |
-| `hangup-icon`        | ✓   | ✓   | 替换挂断图标                                      |
-| `control-extra`      | ✓   | ✓   | 在控制区追加业务按钮                                  |
-| `footer`             | ✓   | ✓   | 根容器尾部内容                                     |
-
-
-示例：
-
-```vue
-<agora-call-group v-bind="credentials">
-  <template #control-extra>
-    <button @click="openMembers">成员列表</button>
-  </template>
-  <template #error>
-    <text>通话异常，请检查网络后重试</text>
-  </template>
-</agora-call-group>
-```
-
-未提供图标插槽时显示插件内置的控制图标：白色描边、透明背景、96×96 PNG。图标使用开源图标库（[Lucide](https://lucide.dev)，ISC License；挂断图标取自 Material Icons `call_end`，Apache License 2.0），仅做白色描边渲染和 4 倍栅格导出，不在工程内用脚本绘制。默认控制栏把扬声器和听筒合并为一个开关：开启即扬声器、关闭即听筒，图标与文案随当前路由变化，不再单独提供听筒按钮；布局上挂断按钮居中，视频模式的翻转摄像头在挂断右侧，语音模式的麦克风与扬声器分别在挂断左右两侧。顶部默认只显示标题（一对一）和人数角标（一对多），收起、邀请等业务动作请用 `header` 插槽接入。需要替换风格时直接覆盖 `static/icons/` 下的同名 PNG（建议 96×96、白色、透明背景），或只在业务侧替换个别图标而不用接管整个控制栏：
-
-```vue
-<agora-call-one-to-one v-bind="credentials">
-  <template #hangup-icon>
-    <image src="/static/my-hangup.png" style="width: 32px; height: 32px" />
-  </template>
-  <template #audio-icon="{ muted }">
-    <image :src="muted ? '/static/mic-off.png' : '/static/mic-on.png'"
-      style="width: 28px; height: 28px" />
-  </template>
-</agora-call-one-to-one>
-```
-
-默认组件始终管理原生视图、ref 和 Canvas。插槽主要用于覆盖层及周边 UI，不要求业务方接管内部视频绑定。
-
-### 5.5 Events
-
-| 事件                   | 参数                          | 触发时机                                     |
-| -------------------- | --------------------------- | ---------------------------------------- |
-| `ready`              | 无                           | Engine 初始化完成                             |
-| `joining`            | 无                           | 开始一次入房流程                                 |
-| `joined`             | `{ channel, uid, elapsed }` | 收到真正的入房成功事件                              |
-| `left`               | `{ duration }`              | 收到离开频道事件                                 |
-| `user-joined`        | `{ uid, elapsed }`          | 远端用户加入                                   |
-| `user-offline`       | `{ uid, reason }`           | 远端用户离线                                   |
-| `audio-changed`      | `{ muted }`                 | 本地音频推流状态通过组件方法改变                         |
-| `video-changed`      | `{ muted }`                 | 本地视频通过组件方法改变                             |
-| `camera-changed`     | 无                           | 切换摄像头成功                                  |
-| `speaker-changed`    | `{ enabled }`               | 原生扬声器/听筒路由设置成功后                          |
-| `connection-changed` | `{ state, reason }`         | 连接状态变化；`state=4` 表示重连中                   |
-| `error`              | `RtcError` 或带类别的 Error      | 权限、入房、连接或设备操作失败                          |
-| `hangup`             | `{ uid }`                   | 用户通过组件结束流程后发出；uid 为入房成功的 UID             |
-| `state-change`       | `{ state, sessionState }`   | 默认 UI 状态改变；`sessionState` 为 Session 原始状态 |
-| `remote-user-click`  | `{ uid }`                   | 点击一对多远端卡片（展开到主窗口或与主窗口切换）或一对一切换窗口         |
-| `window-switch`      | `{ primaryView, uid }`      | 一对一主/小窗交换完成                              |
-| `chrome-visibility-change` | `{ visible, reason }` | 视频通话顶部/底部 chrome 显隐；reason 为 `auto` / `tap` / `force` / `api` |
-
-默认 UI 的 `state` 是展示状态：`idle`、`requesting-permission`、`initializing`、`joining`、`joined`、`leaving`、`failed`、`disposed`。它由 `RtcCallSession` 状态派生，`requesting-permission` / `initializing` 可用于区分权限弹窗和入房阶段。
-
-`hangup` 只通知宿主，不自动调用 `uni.navigateBack()`。组件卸载时会执行自身资源释放。
-
-### 5.6 命令式方法
-
-通过组件 ref 调用：
-
-| 方法                                | 返回值                                        | 说明                                     |
-| --------------------------------- | ------------------------------------------ | -------------------------------------- |
-| `join()`                          | `Promise<joinChannelSuccess \| undefined>` | 入房；重复调用且不可入房时返回 undefined              |
-| `leave()`                         | `Promise<boolean>`                         | 离开频道但保留组件，可再次入房；resolve 值表示是否真正执行了离开流程 |
-| `hangUp()`                        | `Promise<void>`                            | 默认结束操作，发出 `hangup` 事件                  |
-| `dispose()`                       | `Promise<void>`                            | 永久释放 Session 与 Engine，可重复调用            |
-| `setAudioMuted(muted)`            | `Promise<void>`                            | 静音/恢复本地音频推流                            |
-| `setVideoMuted(muted)`            | `Promise<void>`                            | 关闭/恢复本地视频，仅视频模式有效                      |
-| `switchCamera()`                  | `Promise<void>`                            | 视频已开启且已入房时切换前后摄像头                      |
-| `setSpeakerphoneEnabled(enabled)` | `Promise<void>`                            | `true` 请求扬声器，`false` 请求听筒；原生成功后才更新组件状态 |
-| `suspendPreview()`                | `Promise<void>`                            | 暂停本地预览并记录待恢复状态                         |
-| `resumePreview()`                 | `Promise<void>`                            | 恢复由 `suspendPreview()` 暂停的预览           |
-
-设备方法在未初始化、模式不匹配或已销毁时可能直接返回，不表示执行了原生操作。需要严格状态时请同时跟踪组件事件。
-
-### 5.7 内置图标组件
-
-默认控制栏通过内部组件 `agora-call-icon` 渲染图标。业务用 `controls` 插槽接管控制栏时，也可以直接复用它，保持与默认皮肤一致的视觉：
-
-```vue
-<agora-call-icon name="hangup" :size="34" />
-```
-
-| Prop   | 类型     | 默认值  | 说明                           |
-| ------ | ------ | ---- | ---------------------------- |
-| `name` | String | 必填   | 图标名，见下方列表                    |
-| `size` | Number | `28` | 宽高（px）；运行时最小按 12 处理，非法值回退 28 |
-
-可用 `name`：`microphone`、`microphone-off`、`video`、`video-off`、`camera-switch`、`speaker`、`earpiece`、`hangup`、`collapse`、`user-plus`、`user`。传入未知名称会静默回退为 `microphone`，不会报错，也不会在控制台提示。
-
-图标资源为透明 PNG，开启状态使用深色图形并搭配默认浅色按钮，关闭状态使用白色图形；`user` 使用圆形默认头像。需要整体换肤时覆盖 `static/icons/` 下的同名文件，并同步检查按钮底色；只替换个别按钮时优先使用 §5.4 的具名图标插槽，不要为此接管整个控制栏。
+原 `agora-call-one-to-one` / `agora-call-group` 的 props、事件、插槽、控制栏与主题契约随组件一并迁移至 `em-callkit-app`。本插件不再导出这些组件，也不再内置图标与铃音。
 
 ## 6. 无头接入：RtcCallSession
 
 当默认 UI 不满足交互或布局时，推荐保留 Session，自建 `.nvue` 页面。这样可以复用权限、生命周期和错误语义，而不需要直接操作 Engine。
+
+> `RtcCallSession` 基于 JS 运行时，只适用于传统 uni-app。uni-app x 请直接调用 UTS API，见 10.6。
 
 ### 6.1 完整示例
 
@@ -603,7 +167,7 @@ import {
   RtcCallSession,
   RTC_EVENT,
   RTC_ERROR_CATEGORY
-} from '@/uni_modules/easemob-agora-rtc-uts/rtc-call-session.js'
+} from '@/uni_modules/em-agora-rtc-uts/rtc-call-session.js'
 
 const session = new RtcCallSession()
 
@@ -738,6 +302,8 @@ joining/joined → leaving → ready
 
 只有在 Session 无法满足需求时才直接管理 Facade。调用方需要自行处理权限、事件订阅、页面销毁、原生视图绑定和设备顺序。
 
+> JS Facade 基于 JS 运行时，只适用于传统 uni-app。uni-app x 请直接调用 UTS API，见 10.6。
+
 ```js
 import {
   initialize,
@@ -750,7 +316,7 @@ import {
   destroy,
   on,
   RTC_EVENT
-} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
+} from '@/uni_modules/em-agora-rtc-uts/index.js'
 
 const offJoin = on(RTC_EVENT.JOIN_CHANNEL_SUCCESS, ({ uid }) => {
   console.log('joined', uid)
@@ -850,7 +416,7 @@ import {
   flushRtcLogs,
   clearRtcLogs,
   setRtcLoggingEnabled
-} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
+} from '@/uni_modules/em-agora-rtc-uts/index.js'
 
 console.log(getRtcLogFilePath())
 await flushRtcLogs() // 导出或读取日志前等待当前队列落盘
@@ -950,7 +516,7 @@ await openPermissionSettings()
 import {
   RTC_ERROR_CATEGORY,
   openPermissionSettings
-} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
+} from '@/uni_modules/em-agora-rtc-uts/index.js'
 
 function handleRtcError(error) {
   if (!error || error.category === RTC_ERROR_CATEGORY.CANCELLED) return
@@ -982,7 +548,7 @@ import {
   RTC_EVENT,
   RTC_CONNECTION_STATE,
   REMOTE_MEDIA_STATE
-} from '@/uni_modules/easemob-agora-rtc-uts/index.js'
+} from '@/uni_modules/em-agora-rtc-uts/index.js'
 ```
 
 ### 9.1 RTC_EVENT 与数据字段
@@ -1025,7 +591,7 @@ import {
 
 ## 10. 原生视频组件
 
-插件双端提供同名 `agora-video-view`，由 easycom 识别。**传统 UniApp 的 UTS 兼容模式原生组件必须放在 `.nvue` 页面/组件中，不能直接在普通 `.vue` WebView 页面使用。**
+插件双端提供同名 `agora-video-view`，由 easycom 识别。**传统 UniApp 的 UTS 兼容模式原生组件必须放在 `.nvue` 页面/组件中，不能直接在普通 `.vue` WebView 页面使用；uni-app x 使用 `components/agora-video-view/agora-video-view.uvue` 标准模式组件，见 10.6。**
 
 ### 10.1 Props
 
@@ -1033,7 +599,7 @@ import {
 | -------------- | ------ | ----------- | ----------------------------------------------------------------------------------------------------------------------- |
 | `uid`          | Number | `0`         | 0 本地预览，大于 0 为远端 UID                                                                                                     |
 | `renderMode`   | String | `'hidden'`  | `hidden` 等比裁满；`fit` 完整显示、可能留黑边                                                                                          |
-| `renderType`   | String | `'surface'` | Android 可选 `surface`/`texture`；iOS 保留兼容属性但使用 UIView                                                                     |
+| `renderType`   | String | `'texture'` | Android 默认 `texture`（uni-app x 下可靠）；可显式传 `surface`；iOS 保留兼容属性但使用 UIView                                     |
 | `cornerRadius` | Number | `0`         | 原生视频圆角；Android 开启后自动使用 TextureView，并把圆角 outline 下发给与视频视图同尺寸的父容器裁剪（仅给 TextureView 自身设置 outline 裁不到纹理）。修改该原生实现后需重新制作自定义基座 |
 
 模板中使用驼峰属性名（nvue 的 UTS 原生组件不会把 kebab-case 转成驼峰，写成 `render-mode` 会静默回退到默认值）：
@@ -1116,6 +682,84 @@ if (view) {
 - 圆角与拖动注意：当前 `SMALL_WINDOW_DRAGGABLE=false` 暂停拖动。恢复拖动后，不要在 nvue 层用 `transform` 移动包含原生视频视图的容器；小窗拖动由原生组件移动同尺寸父容器（Android translation / iOS UIView transform），JS 只处理触摸和边界，`touchend` 提交 `left`/`top` 并清零 translation。圆角需交给原生容器裁剪：仅设置 TextureView 自身的 outline 裁不到视频纹理。
 - 组件卸载会自动清理，但业务方在窗口交换、远端离线和页面销毁时仍应主动解绑，避免回调时序造成残影。
 
+### 10.6 uni-app x 接入
+
+HBuilderX 4.31+ 的 uni-app x 项目使用标准模式组件：标签同为 `agora-video-view`，easycom 自动解析 `components/agora-video-view/agora-video-view.uvue`，页面必须是 `.uvue`：
+
+```vue
+<template>
+  <agora-video-view
+    ref="localVideo"
+    :uid="0"
+    :cornerRadius="12"
+    class="local-video"
+    @bind-error="onBindError"
+  />
+</template>
+
+<script setup lang="uts">
+  // 自定义组件 ref 使用 ComponentPublicInstance 类型
+  const localVideo = ref<ComponentPublicInstance | null>(null)
+
+  function onBindError(detail : UTSJSONObject) {
+    console.error('agora bind-error', detail)
+  }
+
+  // easycom 组件可直接用 $callMethod 调用暴露的方法；失败统一由 bind-error 事件上报
+  function bindLocal(uid : number) {
+    localVideo.value?.$callMethod('bindVideo', uid)
+  }
+
+  function unbindLocal() {
+    localVideo.value?.$callMethod('unbindVideo')
+  }
+</script>
+
+<style>
+  .local-video {
+    width: 360px;
+    height: 240px;
+  }
+</style>
+```
+
+- Props、`bindVideo` / `unbindVideo` / `setDragTranslation` / `clearDragTranslation` 方法与 `bind-error` 事件与 nvue 版一致（见 10.1、10.2）。`uid` 在 `@init` 时大于 0 会自动绑定一次；其余场景请在页面 `onReady` 后显式调用 `bindVideo(uid)`，不要在首帧前绑定。
+- 若当前 HBuilderX 已为 easycom 组件生成 `AgoraVideoViewComponentPublicInstance` 强类型，可改为 `ref<AgoraVideoViewComponentPublicInstance | null>(null)` 并直接 `localVideo.value?.bindVideo(uid)`，获得代码提示。
+- 圆角、拖动、窗口交换与视频占位规则同 10.2～10.5；圆角修改后需重新制作自定义基座。
+- RTC API 直接使用 UTS 入口，不经过 JS Facade：
+
+```uts
+import { createRtcEngine, joinChannel, JoinChannelOptions } from '@/uni_modules/em-agora-rtc-uts'
+
+const created = createRtcEngine('your-agora-app-id')
+if (created != 0) {
+  console.log('createRtcEngine failed', created)
+} else {
+  const joined = joinChannel({
+    channelName: 'room-001',
+    token: 'your-token',
+    uid: 10086
+  } as JoinChannelOptions)
+  console.log('joinChannel', joined)
+}
+```
+
+- 权限与事件订阅同样使用 UTS 入口：
+
+```uts
+import { requestPermissions, setEventListener, PermissionOptions } from '@/uni_modules/em-agora-rtc-uts'
+
+requestPermissions({ audio: true, video: true } as PermissionOptions, (granted : boolean) => {
+  console.log('permissions granted', granted)
+})
+setEventListener((event : string, data : UTSJSONObject) => {
+  console.log('rtc event', event, data)
+})
+```
+
+- `index.js`、`session.js`、`rtc-logger.js` 依赖 JS 运行时与 `plus.io`，仅传统 uni-app 可用；uni-app x 的原生桥只输出 console 诊断日志，不写 `easemob-rtc.log`。
+- 默认 UI 插件 `em-callkit-app` 目前基于 nvue，尚未适配 uni-app x，需要默认 UI 时请在 uni-app x 项目中自行实现 `.uvue` 界面。
+
 ## 11. 生命周期与并发规则
 
 ### 推荐入房顺序
@@ -1187,7 +831,7 @@ if (view) {
 
 这些钩子目前未纳入稳定语义版本承诺；升级插件时请对照 `ui.d.ts` 的 `AgoraCallHooks`。
 
-不建议把直接修改 `uni_modules/easemob-agora-rtc-uts` 源码作为默认业务定制方式，因为插件升级可能覆盖修改。
+不建议把直接修改 `uni_modules/em-agora-rtc-uts` 源码作为默认业务定制方式，因为插件升级可能覆盖修改。
 
 无论选择哪种方式，插件都不应包含：
 
@@ -1214,7 +858,7 @@ if (view) {
 
 - CocoaPods：`AgoraRtcEngine_iOS/RtcBasic`
 - 版本：4.5.2
-- deployment target：iOS 13.0
+- deployment target：iOS 16.0
 
 需要可用的 CocoaPods 环境和有效开发签名。权限文案优先在项目 `manifest.json` 的 iOS 隐私配置中维护，`utssdk/app-ios/Info.plist` 作为插件兜底。
 
@@ -1239,7 +883,7 @@ import type {
   JoinChannelOptions,
   RtcEventMap,
   RtcError
-} from '@/uni_modules/easemob-agora-rtc-uts/index'
+} from '@/uni_modules/em-agora-rtc-uts/index'
 ```
 
 `.nvue` 组件的运行时导入仍使用实际 `.nvue` 路径；类型文件用于契约检查和业务 TypeScript 代码，不改变 UniApp 的组件编译规则。

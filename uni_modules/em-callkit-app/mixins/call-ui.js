@@ -1,6 +1,6 @@
 import {
   RtcCallSession
-} from '../../easemob-agora-rtc-uts/session.js'
+} from '../../em-agora-rtc-uts/session.js'
 import {
   CALL_STATE,
   RTC_CONNECTION_STATE,
@@ -10,7 +10,7 @@ import {
   createConnectionError,
   createNativeError,
   rtcLogger
-} from '../../easemob-agora-rtc-uts/index.js'
+} from '../../em-agora-rtc-uts/index.js'
 
 /**
  * 默认通话 UI 的展示状态。

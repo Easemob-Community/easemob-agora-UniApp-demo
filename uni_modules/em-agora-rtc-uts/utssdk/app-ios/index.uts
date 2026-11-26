@@ -25,7 +25,8 @@ import {
 } from 'AgoraRtcKit'
 import { NSObject } from 'Foundation'
 import { CGSize } from 'CoreGraphics'
-import { UIView } from 'UIKit'
+import { UIView, UIColor } from 'UIKit'
+import { CGAffineTransformMakeTranslation, CGAffineTransformIdentity } from 'CoreGraphics'
 import { AVCaptureDevice, AVMediaType } from 'AVFoundation'
 import { JoinChannelOptions, PermissionOptions, RtcEventCallback } from '../interface'
 
@@ -288,3 +289,129 @@ export function clearVideoView(uid : number) : number {
   canvas.view = null
   return Number.from(engine!.setupRemoteVideo(canvas))
 }
+
+/**
+ * uni-app x 标准模式组件（native-view）使用的原生视图绑定对象。
+ * uni-app 的 nvue 兼容模式组件仍由 utssdk/app-ios/index.vue 提供。
+ * UniNativeViewElement 只在 uni-app x 中存在，必须条件编译，避免传统 uni-app 编译失败。
+ */
+// #ifdef UNI-APP-X
+export class AgoraVideoView {
+  private element : UniNativeViewElement
+  private videoView : UIView | null = null
+  private hasBound = false
+  private boundUid = 0
+  private boundRenderMode = ''
+  private renderType : string = 'surface'
+  private cornerRadius : number = 0
+
+  constructor(element : UniNativeViewElement, renderType : string, cornerRadius : number) {
+    // 与官方 native-button 一致：先初始化自有字段，再调用 super.init()。
+    this.element = element
+    this.renderType = renderType
+    this.cornerRadius = cornerRadius
+    super.init()
+    this.bindNativeView()
+  }
+
+  private bindNativeView() {
+    const view = new UIView()
+    view.backgroundColor = UIColor.black
+    this.element.bindIOSView(view)
+    this.videoView = view
+    this.applyCornerRadius()
+  }
+
+  /** uid=0 绑定本地预览，uid>0 绑定远端用户；返回原生错误码，0 表示成功。 */
+  bindVideo(uid : number, renderMode : string) : number {
+    if (uid < 0 || uid > 2147483647 || uid % 1 != 0) return -2
+    if (renderMode != 'fit' && renderMode != 'hidden') return -2
+    const view = this.videoView
+    if (view == null) return -1
+    if (this.hasBound && this.boundUid == uid && this.boundRenderMode == renderMode) return 0
+    if (this.hasBound) {
+      const clearResult = this.clearBoundVideoView()
+      if (clearResult != 0) return clearResult
+    }
+    const result = setupVideoView(view!, uid, renderMode)
+    this.hasBound = result == 0
+    if (this.hasBound) {
+      this.boundUid = uid
+      this.boundRenderMode = renderMode
+      this.applyCornerRadius()
+    }
+    return result
+  }
+
+  unbindVideo() : number {
+    return this.clearBoundVideoView()
+  }
+
+  private clearBoundVideoView() : number {
+    if (!this.hasBound) return 0
+    const result = clearVideoView(this.boundUid)
+    if (result == 0) {
+      this.hasBound = false
+      this.boundRenderMode = ''
+    }
+    return result
+  }
+
+  setCornerRadius(radius : number) {
+    this.cornerRadius = radius
+    this.applyCornerRadius()
+  }
+
+  setDragTranslation(dx : number, dy : number) {
+    const container = this.findDragContainer()
+    if (container == null) return
+    container!.transform = CGAffineTransformMakeTranslation(dx.doubleValue, dy.doubleValue)
+  }
+
+  clearDragTranslation() {
+    const container = this.findDragContainer()
+    if (container == null) return
+    container!.transform = CGAffineTransformIdentity
+  }
+
+  /** 向上找到与视频同尺寸的最外层容器，供小窗拖动整体位移。 */
+  private findDragContainer() : UIView | null {
+    const video = this.videoView
+    if (video == null) return null
+    var current : UIView = video!
+    var level = 0
+    while (level < 6) {
+      const parent = current.superview
+      if (parent == null) return current
+      const container = parent!
+      const widthDiff = container.bounds.width - current.bounds.width
+      const heightDiff = container.bounds.height - current.bounds.height
+      if (widthDiff > 2 || widthDiff < -2 || heightDiff > 2 || heightDiff < -2) return current
+      current = container
+      level += 1
+    }
+    return current
+  }
+
+  private applyCornerRadius() {
+    const view = this.videoView
+    if (view == null) return
+    if (this.cornerRadius > 0) {
+      view!.layer.cornerRadius = this.cornerRadius.doubleValue
+      view!.layer.masksToBounds = true
+    } else {
+      view!.layer.cornerRadius = 0
+      view!.layer.masksToBounds = false
+    }
+  }
+
+  /** 组件卸载时解绑画面并释放原生视图。 */
+  destroy() {
+    this.clearBoundVideoView()
+    this.videoView?.removeFromSuperview()
+    this.videoView = null
+    // iOS 需要主动销毁 UTS 实例，避免组件卸载后长期占用内存。
+    UTSiOS.destroyInstance(this)
+  }
+}
+// #endif

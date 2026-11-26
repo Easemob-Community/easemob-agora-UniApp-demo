@@ -1,4 +1,9 @@
 import View from 'android.view.View'
+import TextureView from 'android.view.TextureView'
+import SurfaceView from 'android.view.SurfaceView'
+import ViewOutlineProvider from 'android.view.ViewOutlineProvider'
+import Outline from 'android.graphics.Outline'
+import Color from 'android.graphics.Color'
 import Build from 'android.os.Build'
 import {
   ChannelMediaOptions,
@@ -282,3 +287,212 @@ export function destroyRtcEngine() {
   rtcAppId = ''
   RtcEngine.destroy()
 }
+
+/**
+ * uni-app x 标准模式组件（native-view）使用的原生视图绑定对象。
+ * uni-app 的 nvue 兼容模式组件仍由 utssdk/app-android/index.vue 提供。
+ * UniNativeViewElement 只在 uni-app x 中存在，必须条件编译，避免传统 uni-app 编译失败。
+ */
+// #ifdef UNI-APP-X
+export class AgoraVideoView {
+  private element : UniNativeViewElement
+  private videoView : View | null = null
+  private surfaceView : SurfaceView | null = null
+  private textureView : TextureView | null = null
+  private hasBound = false
+  private boundUid = 0
+  private boundRenderMode = ''
+  private renderType : string = 'texture'
+  private cornerRadius : number = 0
+
+  constructor(element : UniNativeViewElement, renderType : string, cornerRadius : number) {
+    this.element = element
+    this.renderType = renderType
+    this.cornerRadius = cornerRadius
+    this.bindNativeView()
+  }
+
+  private bindNativeView() {
+    // 与官方 native-button 一致：用 native-view 所在 Activity 作为 Context。
+    const context = this.element.getAndroidActivity()
+    if (context == null) {
+      console.log('[agora-view] bindNativeView 跳过：Activity 为空')
+      return
+    }
+    const useTexture = this.renderType != 'surface' || this.cornerRadius > 0
+    const view : View = useTexture ? new TextureView(context!) : new SurfaceView(context!)
+    this.videoView = view
+    if (useTexture) {
+      // TextureView 不支持 setBackgroundColor（会抛 UnsupportedOperationException），底色由外层容器负责。
+      this.textureView = view as TextureView
+    } else {
+      view.setBackgroundColor(Color.BLACK)
+      this.surfaceView = view as SurfaceView
+    }
+    this.element.bindAndroidView(view)
+    console.log('[agora-view] 已创建并挂载 ' + (useTexture ? 'TextureView' : 'SurfaceView'))
+    this.logViewState('挂载后')
+    this.scheduleViewStateLog('挂载后 600ms', 600)
+    this.scheduleViewStateLog('挂载后 2000ms', 2000)
+    if (this.cornerRadius > 0) this.applyCornerClip()
+  }
+
+  /** 打印原生视图与 Surface 的实时状态，用于定位黑屏问题。 */
+  private logViewState(tag : string) {
+    const view = this.videoView
+    if (view == null) {
+      console.log('[agora-view] ' + tag + ' view=null')
+      return
+    }
+    let surfaceInfo = ''
+    const sv = this.surfaceView
+    if (sv != null) {
+      const surface = sv!.getHolder().getSurface()
+      surfaceInfo = ' surfaceValid=' + surface.isValid()
+    } else {
+      const tv = this.textureView
+      if (tv != null) surfaceInfo = ' textureAvailable=' + tv!.isAvailable()
+    }
+    console.log('[agora-view] ' + tag
+      + ' size=' + view!.getWidth() + 'x' + view!.getHeight()
+      + ' attached=' + view!.isAttachedToWindow()
+      + ' windowVisibility=' + view!.getWindowVisibility()
+      + ' visibility=' + view!.getVisibility()
+      + surfaceInfo)
+  }
+
+  private scheduleViewStateLog(tag : string, delay : number) {
+    setTimeout(() => {
+      this.logViewState(tag)
+    }, delay)
+  }
+
+  /** uid=0 绑定本地预览，uid>0 绑定远端用户；返回原生错误码，0 表示成功。 */
+  bindVideo(uid : number, renderMode : string) : number {
+    if (uid < 0 || uid > 2147483647 || uid % 1 != 0) return -2
+    if (renderMode != 'fit' && renderMode != 'hidden') return -2
+    const view = this.videoView
+    if (view == null) return -1
+    console.log('[agora-view] bindVideo uid=' + uid + ' mode=' + renderMode + ' hasBound=' + this.hasBound)
+    this.logViewState('绑定前')
+    if (this.hasBound && this.boundUid == uid && this.boundRenderMode == renderMode) return 0
+    if (this.hasBound) {
+      const clearResult = this.clearBoundVideoView()
+      if (clearResult != 0) return clearResult
+    }
+    const result = setupVideoView(view!, uid, renderMode)
+    this.hasBound = result == 0
+    if (this.hasBound) {
+      this.boundUid = uid
+      this.boundRenderMode = renderMode
+      if (this.cornerRadius > 0) this.applyCornerClip()
+    }
+    console.log('[agora-view] bindVideo uid=' + uid + ' result=' + result)
+    this.logViewState('绑定后')
+    this.scheduleViewStateLog('绑定后 600ms', 600)
+    return result
+  }
+
+  unbindVideo() : number {
+    return this.clearBoundVideoView()
+  }
+
+  private clearBoundVideoView() : number {
+    if (!this.hasBound) return 0
+    const result = clearVideoView(this.boundUid)
+    if (result == 0) {
+      this.hasBound = false
+      this.boundRenderMode = ''
+    }
+    return result
+  }
+
+  setCornerRadius(radius : number) {
+    this.cornerRadius = radius
+    if (radius > 0) this.applyCornerClip()
+  }
+
+  setDragTranslation(dx : number, dy : number) {
+    const container = this.findDragContainer()
+    if (container == null) return
+    const density = this.element.getAndroidActivity()!.getResources().getDisplayMetrics().density
+    container!.setTranslationX((dx * density).toFloat())
+    container!.setTranslationY((dy * density).toFloat())
+  }
+
+  clearDragTranslation() {
+    const container = this.findDragContainer()
+    if (container == null) return
+    const zero = (0 * 1.0).toFloat()
+    container!.setTranslationX(zero)
+    container!.setTranslationY(zero)
+  }
+
+  /** 向上找到与视频同尺寸的最外层容器，供小窗拖动整体位移。 */
+  private findDragContainer() : View | null {
+    const video = this.videoView
+    if (video == null) return null
+    var current : View = video!
+    var level = 0
+    while (level < 6) {
+      const up = current.getParent()
+      if (up == null) return current
+      const container = up as View
+      const widthDiff = Math.abs(container.getWidth() - current.getWidth())
+      const heightDiff = Math.abs(container.getHeight() - current.getHeight())
+      if (widthDiff > 2 || heightDiff > 2) return current
+      current = container
+      level += 1
+    }
+    return current
+  }
+
+  /** TextureView 的圆角需要作用在原生父容器上，才能裁剪到视频纹理。 */
+  private applyCornerClip() {
+    const video = this.videoView
+    if (video == null || this.cornerRadius <= 0) return
+    const density = this.element.getAndroidActivity()!.getResources().getDisplayMetrics().density
+    const radius = (this.cornerRadius * density).toFloat()
+    video!.setOutlineProvider(new AgoraVideoOutlineProvider(radius))
+    video!.setClipToOutline(true)
+    video!.invalidateOutline()
+    var current : View = video!
+    var level = 0
+    while (level < 4) {
+      const up = current.getParent()
+      if (up == null) return
+      const container = up as View
+      const widthDiff = Math.abs(container.getWidth() - video!.getWidth())
+      const heightDiff = Math.abs(container.getHeight() - video!.getHeight())
+      if (widthDiff <= 2 && heightDiff <= 2) {
+        container.setOutlineProvider(new AgoraVideoOutlineProvider(radius))
+        container.setClipToOutline(true)
+        container.invalidateOutline()
+        return
+      }
+      current = container
+      level += 1
+    }
+  }
+
+  /** 组件卸载时解绑画面并释放原生视图引用。 */
+  destroy() {
+    this.clearBoundVideoView()
+    this.videoView = null
+  }
+}
+
+class AgoraVideoOutlineProvider extends ViewOutlineProvider {
+  private radius : Float
+
+  constructor(radius : Float) {
+    super()
+    this.radius = radius
+  }
+
+  override getOutline(view : View | null, outline : Outline | null) {
+    if (view == null || outline == null) return
+    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), this.radius)
+  }
+}
+// #endif

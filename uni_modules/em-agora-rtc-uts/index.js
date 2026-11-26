@@ -12,7 +12,7 @@
  * 误毁新页面刚创建的 Engine。省略 owner 时保持旧的“无条件销毁”语义。
  */
 // 必须导入插件根模块以生成 UTS 代理；不能直接导入 utssdk 内部文件。
-import * as native from '@/uni_modules/easemob-agora-rtc-uts'
+import * as native from '@/uni_modules/em-agora-rtc-uts'
 
 import {
   RTC_CONNECTION_STATE,

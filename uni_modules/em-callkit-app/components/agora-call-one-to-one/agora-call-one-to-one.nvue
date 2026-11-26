@@ -198,7 +198,7 @@
 		RTC_CONNECTION_STATE,
 		REMOTE_MEDIA_STATE,
 		rtcLogger
-	} from '../../../easemob-agora-rtc-uts/index.js'
+	} from '../../../em-agora-rtc-uts/index.js'
 
 	// 原生 ref 与原生布局都可能晚于 $nextTick 就绪；按帧有限次重试，避免恢复摄像头后停在黑屏。
 	const VIDEO_BIND_RETRY_DELAY_MS = 80

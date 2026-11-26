@@ -1,5 +1,5 @@
-import type { RtcEventMap } from '../../../easemob-agora-rtc-uts/index'
-import type { RtcError } from '../../../easemob-agora-rtc-uts/index'
+import type { RtcEventMap } from '../../../em-agora-rtc-uts/index'
+import type { RtcError } from '../../../em-agora-rtc-uts/index'
 
 /** 默认 UI 受约束的运行时应主题；颜色为字符串，其余布局差异请用插槽或自建皮肤。 */
 export interface AgoraCallTheme {

@@ -1,6 +1,6 @@
 # Easemob Agora UniApp Demo
 
-基于 **uni-app Vue 3、nvue 和 UTS** 的声网 RTC 4.x 音视频通话示例，支持 Android 和 iOS。项目包含 `easemob-agora-rtc-uts` 引擎插件、`em-callkit-app` 默认通话 UI 插件，以及无头通话控制器。
+基于 **uni-app Vue 3、nvue 和 UTS** 的声网 RTC 4.x 音视频通话示例，支持 Android 和 iOS。项目包含 `em-agora-rtc-uts` 引擎插件、`em-callkit-app` 默认通话 UI 插件，以及无头通话控制器。
 
 > 本项目使用原生 RTC SDK，只能运行在包含插件的 **App 自定义基座或正式 App** 中。标准基座、H5 和小程序不能运行当前实现。
 
@@ -70,7 +70,7 @@ Temp Token:  YOUR_TEMP_TOKEN
 
 ## 使用默认通话 UI
 
-> 默认 UI 由 `uni_modules/em-callkit-app` 提供；`easemob-agora-rtc-uts` 只保留引擎、原生视频组件与无头控制器。
+> 默认 UI 由 `uni_modules/em-callkit-app` 提供；`em-agora-rtc-uts` 只保留引擎、原生视频组件与无头控制器。
 
 一对一视频：
 
@@ -114,14 +114,14 @@ Temp Token:  YOUR_TEMP_TOKEN
 />
 ```
 
-完整 props、slots、events、theme 和方法见 [easemob-agora-rtc-uts 手册的默认 UI 章节](uni_modules/easemob-agora-rtc-uts/readme.md)（历史文档，组件已迁至 `em-callkit-app`）；组件归属与内置 UI 说明见 [em-callkit-app 使用手册](uni_modules/em-callkit-app/README.md)。
+完整 props、slots、events、theme 和方法见 [em-agora-rtc-uts 手册的默认 UI 章节](uni_modules/em-agora-rtc-uts/readme.md)（历史文档，组件已迁至 `em-callkit-app`）；组件归属与内置 UI 说明见 [em-callkit-app 使用手册](uni_modules/em-callkit-app/README.md)。
 
 ## 使用无头控制器
 
 需要完全自定义 UI 时，可使用 `RtcCallSession`：
 
 ```js
-import { RtcCallSession } from './uni_modules/easemob-agora-rtc-uts/session.js'
+import { RtcCallSession } from './uni_modules/em-agora-rtc-uts/session.js'
 
 const session = new RtcCallSession()
 await session.join({
@@ -218,7 +218,7 @@ node --experimental-vm-modules --test tests/rtc-core.test.mjs
 ├── tests/rtc-core.test.mjs         # 核心回归测试
 ├── utils/                          # 页面配置、错误展示和兼容入口
 └── uni_modules/
-    ├── easemob-agora-rtc-uts/
+    ├── em-agora-rtc-uts/
     │   ├── utssdk/                 # Android/iOS 原生桥和视频组件
     │   ├── index.js                # JS Facade
     │   ├── session.js              # RtcCallSession 公共入口
@@ -249,7 +249,7 @@ node --experimental-vm-modules --test tests/rtc-core.test.mjs
 
 检查是否给同一 UID 绑定了多个 Canvas，以及主副窗口交换是否遵循“先统一解绑，再统一绑定”。摄像头关闭后的占位层和原生视图生命周期也应保持一致。
 
-更多 API、事件和故障排查见 [easemob-agora-rtc-uts 引擎手册](uni_modules/easemob-agora-rtc-uts/readme.md) 与 [em-callkit-app UI 手册](uni_modules/em-callkit-app/README.md)。
+更多 API、事件和故障排查见 [em-agora-rtc-uts 引擎手册](uni_modules/em-agora-rtc-uts/readme.md) 与 [em-callkit-app UI 手册](uni_modules/em-callkit-app/README.md)。
 
 ## 贡献
 

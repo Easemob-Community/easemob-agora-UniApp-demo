@@ -1,5 +1,5 @@
 {
-  "deploymentTarget": "13.0",
+  "deploymentTarget": "16.0",
   "dependencies-pods": [
     {
       "name": "AgoraRtcEngine_iOS/RtcBasic",
