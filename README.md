@@ -1,54 +1,79 @@
-# Easemob Agora UniApp Demo
+# Easemob Agora UniApp
 
-基于 **uni-app Vue 3、nvue 和 UTS** 的声网 RTC 4.x 音视频通话示例，支持 Android 和 iOS。项目包含 `em-agora-rtc-uts` 引擎插件、`em-callkit-app` 默认通话 UI 插件，以及无头通话控制器。
+环信声网（Agora）RTC 的 uni_modules 多包仓库，同时维护三套可独立发布的插件：传统 uni-app 版、uni-app x（含蒸汽 / Vapor 模式）版，以及一套默认通话 UI。仓库内附两个可直接运行的示例工程。
 
-> 本项目使用原生 RTC SDK，只能运行在包含插件的 **App 自定义基座或正式 App** 中。标准基座、H5 和小程序不能运行当前实现。
+> **运行限制**：RTC 插件依赖 Android / iOS 原生 SDK，只能运行在 **App 自定义基座或正式 App** 中。标准基座、H5、小程序均无法运行。
 
-## 功能特性
+## 插件一览
 
-- 一对一语音通话：麦克风、扬声器/听筒、结束通话。
-- 一对一视频通话：全屏主画面、本地小窗、主副画面交换、摄像头开关和前后镜头切换。
-- 一对多音视频通话：成员网格、点击展开主窗口、成员上下线和媒体状态展示。
-- 模拟出局/入局呼叫页、昵称和头像、内置铃音；真实呼叫信令由业务方接入。
-- Android `SurfaceView`、iOS `UIView` 原生视频渲染。
-- 权限申请、初始化、入房等待、超时、取消、离房和销毁的完整生命周期管理。
-- 可复用 `RtcCallSession`，也可只使用 JS Facade 或自定义通话 UI。
-- 本地诊断日志自动脱敏，不上传日志。
-- TypeScript 类型声明和核心并发回归测试。
+| 插件 ID | 当前版本 | 适用工程 | 主要能力 |
+| --- | --- | --- | --- |
+| `em-agora-rtc-uts` | 1.0.1 | 传统 uni-app（Vue 3 / nvue） | Promise JS Facade、`RtcCallSession` 无头控制器、nvue 原生视图、诊断日志、TS 声明 |
+| `em-agora-rtc-uts-x` | 1.0.0 | uni-app x 标准模式 / 蒸汽模式 | 回调式 UTS API、`.uvue` 原生视图组件、TS 声明；不含 JS Facade 与日志 |
+| `em-callkit-app` | 0.2.0 | 传统 uni-app | 一对一 / 一对多默认通话 UI（Demo 内置子集），依赖 `em-agora-rtc-uts` |
 
-当前不包含多频道、多 Engine 并行、屏幕共享、美颜、RTMP/CDN 推流、大小流和 HarmonyOS NEXT 适配。
+**如何选择**
+
+- 传统 uni-app + nvue 项目：`em-agora-rtc-uts`，需要现成 UI 时再加 `em-callkit-app`。
+- uni-app x 项目（标准模式或蒸汽模式）：`em-agora-rtc-uts-x`。
+- 两个 RTC 插件功能重叠且入口不同，**不要同时安装**。
+
+完整 API、事件、权限与排障说明见插件手册：[em-agora-rtc-uts](packages/em-agora-rtc-uts/readme.md)、[em-agora-rtc-uts-x](packages/em-agora-rtc-uts-x/readme.md)、[em-callkit-app](packages/em-callkit-app/README.md)。
+
+## 目录结构
+
+```text
+.
+├── packages/
+│   ├── agora-rtc-native/          # 私有包：Android/iOS 原生层唯一来源，不对外发布
+│   │   └── utssdk/                # index.uts、interface.uts、app-android、app-ios
+│   ├── em-agora-rtc-uts/          # 传统 uni-app 插件源码（发布包）
+│   ├── em-agora-rtc-uts-x/        # uni-app x 插件源码（发布包）
+│   └── em-callkit-app/            # 默认通话 UI（发布包）
+├── examples/
+│   ├── uni-app-demo/              # 传统 uni-app Demo，可直接用 HBuilderX 打开
+│   └── uni-app-x-demo/            # uni-app x Demo（manifest 已开启 vapor）
+├── scripts/
+│   ├── sync.mjs                   # 原生层 → 插件包 → 各 Demo 的 uni_modules
+│   └── release.mjs                # 自动同步、校验并生成发布 zip
+├── tests/
+│   └── rtc-core.test.mjs          # JS Facade / RtcCallSession 回归测试
+├── .github/workflows/ci.yml       # 同步校验 + 测试 + 发布构建
+└── package.json                   # 仓库脚本，不发布 npm 包
+```
+
+`examples/*/uni_modules` 是同步生成的产物。为保证 clone 后可以直接用 HBuilderX 打开运行，这些目录会随仓库提交，但**不要手工修改**。
 
 ## 环境要求
 
 | 项目 | 要求 |
 | --- | --- |
-| HBuilderX | 4.0 或更高版本，建议使用最新稳定版 |
-| uni-app | Vue 3；原生视频页面使用 `.nvue` |
-| Android | minSdkVersion 21；当前 ABI 为 `arm64-v8a` |
-| iOS | Deployment Target 13.0；需要有效开发签名 |
+| HBuilderX（传统版） | 4.0 或更高版本 |
+| HBuilderX（uni-app x） | 5.34 或更高版本 |
+| Android | minSdkVersion 21，当前 ABI 为 `arm64-v8a` |
+| iOS | 真机 + 有效开发签名 |
 | Agora Android SDK | `io.agora.rtc:full-sdk:4.5.2` |
 | Agora iOS SDK | `AgoraRtcEngine_iOS/RtcBasic` 4.5.2 |
-| 核心测试 | Node.js 18 或更高版本 |
+| Node.js（仅仓库脚本与测试） | 18 或更高版本 |
 
-Android 首次构建需要访问 Maven Central；iOS 首次构建需要 CocoaPods 环境。摄像头、麦克风和原生视频渲染必须使用真机验证。
+Android 首次构建需要访问 Maven Central，iOS 首次构建需要 CocoaPods 环境；摄像头、麦克风和原生视频渲染必须用真机验证。
 
 ## 快速开始
-
-### 1. 获取项目
 
 ```bash
 git clone git@github.com:Easemob-Community/easemob-agora-UniApp-demo.git
 ```
 
-使用 HBuilderX 打开项目根目录。
+| 场景 | 用 HBuilderX 打开 |
+| --- | --- |
+| 传统 uni-app | `examples/uni-app-demo` |
+| uni-app x / 蒸汽模式 | `examples/uni-app-x-demo` |
 
-### 2. 准备声网凭据
+### 配置 Agora 凭据
 
-1. 在声网控制台创建项目并取得 App ID。
-2. 如果项目启用了 App Certificate，为频道名和数字 UID 生成临时 Token。
-3. 启动 Demo 后，在页面中填写 App ID、频道名、UID 和临时 Token。
-
-示例配置仅用于说明，仓库不包含真实凭据：
+1. 在声网控制台创建项目，获取 App ID。
+2. 启用 App Certificate 时，为「频道名 + 数字 UID」生成临时 Token。
+3. 启动 Demo 后填写 App ID、频道名、UID 和 Token。
 
 ```text
 App ID:      YOUR_APP_ID
@@ -57,204 +82,104 @@ UID:         1001
 Temp Token:  YOUR_TEMP_TOKEN
 ```
 
-两台设备使用相同频道名和不同 UID。`uid=0` 表示由 SDK 分配数字 UID。
+两台设备使用相同频道名、不同 UID；`uid=0` 表示由 SDK 分配数字 UID。仓库不包含任何真实凭据。
 
-### 3. 制作并运行自定义基座
+### 制作自定义基座
 
-1. 在 HBuilderX 中选择“运行 → 运行到手机或模拟器 → 制作自定义调试基座”。
-2. 分别制作 Android 或 iOS 基座。
-3. 选择该自定义基座运行到真机。
-4. 使用两台设备加入同一频道，验证双向音视频。
+1. HBuilderX →「运行 → 运行到手机或模拟器 → 制作自定义调试基座」。
+2. 分别制作 Android / iOS 基座，再选择该基座运行到真机。
+3. 修改 `utssdk/` 下的原生代码、SDK 依赖或原生组件后，必须重新制作基座。
 
-修改 `utssdk/` 中的原生代码、SDK 依赖或原生组件后，需要重新制作自定义基座。
+各 Demo 的详细步骤见 [传统 Demo 说明](examples/uni-app-demo/README.md) 与 [uni-app x Demo 说明](examples/uni-app-x-demo/README.md)。
 
-## 使用默认通话 UI
+## 开发流程
 
-> 默认 UI 由 `uni_modules/em-callkit-app` 提供；`em-agora-rtc-uts` 只保留引擎、原生视频组件与无头控制器。
-
-一对一视频：
-
-```vue
-<agora-call-one-to-one
-  ref="call"
-  app-id="YOUR_APP_ID"
-  channel-name="demo-room"
-  token="YOUR_TEMP_TOKEN"
-  :uid="1001"
-  media-type="video"
-  @hangup="handleHangup"
-  @error="handleError"
-/>
-```
-
-一对多视频：
-
-```vue
-<agora-call-group
-  ref="call"
-  app-id="YOUR_APP_ID"
-  channel-name="demo-room"
-  token="YOUR_TEMP_TOKEN"
-  :uid="1001"
-  media-type="video"
-  :columns="3"
-  :max-remote-users="8"
-  @hangup="handleHangup"
-  @error="handleError"
-/>
-```
-
-一对一和一对多默认视频编码参数均为 **960×540、24 fps、Adaptive 方向、标准码率**。竖屏采集时输出为竖屏方向，不需要根据手机屏幕像素设置推流尺寸。可通过以下 props 覆盖：
-
-```vue
-<agora-call-one-to-one
-  :video-encoder-width="960"
-  :video-encoder-height="540"
-  :video-encoder-frame-rate="24"
-/>
-```
-
-完整 props、slots、events、theme 和方法见 [em-agora-rtc-uts 手册的默认 UI 章节](uni_modules/em-agora-rtc-uts/readme.md)（历史文档，组件已迁至 `em-callkit-app`）；组件归属与内置 UI 说明见 [em-callkit-app 使用手册](uni_modules/em-callkit-app/README.md)。
-
-## 使用无头控制器
-
-需要完全自定义 UI 时，可使用 `RtcCallSession`：
-
-```js
-import { RtcCallSession } from './uni_modules/em-agora-rtc-uts/session.js'
-
-const session = new RtcCallSession()
-await session.join({
-  appId: 'YOUR_APP_ID',
-  channelName: 'demo-room',
-  token: 'YOUR_TEMP_TOKEN',
-  uid: 1001,
-  mediaType: 'video'
-})
-
-await session.setAudioMuted(true)
-await session.leave()
-await session.dispose()
-```
-
-`RtcCallSession` 负责权限、初始化、入房等待、设备操作、退出和销毁，不处理页面路由或业务信令。
-
-## 原生视频注意事项
-
-- `agora-video-view` 必须用于 `.nvue` 页面，不能直接在普通 `.vue` WebView 页面中渲染。
-- 原生视图需要明确的 `px` 或 `rpx` 尺寸，不要只写 `height: 100%`。
-- `uid=0` 表示本地画面，`uid>0` 表示远端数字 UID。
-- 组件挂载或绑定目标变化后，需要按默认组件的绑定流程调用 `bindVideo(uid)`。
-- 同一 UID 不应同时绑定多个原生 Canvas；主副画面交换时先统一解绑，再统一绑定。
-- `hidden` 为等比裁满，`fit` 为完整显示并可能留边。
-- 一对多只给已经入房的远端用户创建卡片；被邀请但尚未入房的名单需要由业务信令提供。
-
-## 权限配置
-
-Android 权限在 `manifest.json` 中配置，包括网络、摄像头、麦克风、音频设置、常亮和蓝牙权限。Android 12 及以上设备的蓝牙设备切换需要 `BLUETOOTH_CONNECT` 运行时授权；拒绝蓝牙授权不应阻塞普通音视频通话。
-
-iOS 摄像头和麦克风用途说明位于：
+### 同步机制
 
 ```text
-manifest.json
-  └─ app-plus.distribute.ios.privacyDescription
+packages/agora-rtc-native/utssdk
+        │  npm run sync
+        ├──────────────► packages/em-agora-rtc-uts/utssdk
+        └──────────────► packages/em-agora-rtc-uts-x/utssdk
+
+packages/em-agora-rtc-uts      ─┐
+packages/em-callkit-app        ─┼─► examples/uni-app-demo/uni_modules
+packages/em-agora-rtc-uts-x    ───► examples/uni-app-x-demo/uni_modules
 ```
 
-语音场景只申请麦克风权限，不会因摄像头权限被拒绝而阻塞通话。
+### 常用命令
 
-## 凭据与安全
+| 命令 | 作用 |
+| --- | --- |
+| `npm run sync` | 原生层同步到两个 RTC 包，再把插件包同步到各 Demo |
+| `npm run sync:check` | 只校验不写入，发现漂移即失败，CI 使用 |
+| `npm test` | 运行 20 项核心回归测试 |
+| `npm run release` | 自动同步并生成 `release/<插件 ID>/` 与 zip |
 
-仓库已按以下约定处理敏感信息：
+### 修改代码的正确姿势
 
-- 不包含真实 Agora App ID、App Certificate、Token、签名、密码或生产密钥。
-- 页面中的 App ID 默认为空，Token 输入使用密码模式。
-- 仅将 App ID、频道名和 UID 保存到本机 storage，便于重复调试；**Token 不持久化**。
-- `unpackage/`、HBuilderX 本地配置、日志和环境变量文件不提交到 Git。
-- 诊断日志会脱敏 Token、证书、密码和 App ID，但仍建议导出前人工检查。
+1. 原生实现（Android/iOS 桥、权限、渲染）：改 `packages/agora-rtc-native/utssdk`。
+2. 传统包 JS Facade、`RtcCallSession`、nvue 组件：改 `packages/em-agora-rtc-uts`。
+3. X 包 UTS API 声明与 `.uvue` 组件：改 `packages/em-agora-rtc-uts-x`。
+4. 通话 UI：改 `packages/em-callkit-app`。
+5. 执行 `npm run sync`，再用 HBuilderX 打开对应 Demo 验证。
+6. 提交前执行 `npm run sync:check && npm test`。
 
-生产环境必须由服务端使用 App Certificate 动态签发 Token。**不要把 App Certificate 或长期 Token 放入客户端、Demo、Git 仓库或公开接口。**
-
-## 本地诊断日志
-
-插件默认将 API 调用、错误、原生事件和 Session 状态变化写入 App 私有目录：
-
-```text
-_doc/easemob-rtc.log
-```
-
-单文件最大 2 MiB，达到轮转条件后清空重写。日志不会自动上传；可通过 `flushRtcLogs()` 和 `clearRtcLogs()` 管理，详见插件手册。
-
-## 测试
-
-运行核心生命周期、参数校验、取消/重入、owner 隔离和日志脱敏回归：
+## 发布
 
 ```bash
-node --experimental-vm-modules --test tests/rtc-core.test.mjs
+npm run release
 ```
 
-当前核心测试共 20 项。测试结果不代替 Android/iOS 原生编译和真机验收。
-
-建议真机覆盖：
-
-- 一对一主副画面交换、摄像头开关和前后台切换。
-- 一对多成员加入、离开、关闭/恢复视频、展开和收回主窗口。
-- 入房中挂断、快速退出重进、连续结束和重拨。
-- 错误 Token、权限拒绝、断网重连和音频路由切换。
-- Android/iOS 双端互通、横竖屏、画面方向和不同屏幕尺寸。
-
-## 项目结构
+产物：
 
 ```text
-├── App.vue
-├── main.js
-├── manifest.json
-├── pages.json
-├── pages/
-│   ├── home/index.vue              # 场景入口
-│   ├── voice/voice.nvue            # 一对一语音 Demo
-│   ├── video/video.nvue            # 一对一视频 Demo
-│   └── group/group.nvue            # 一对多音视频 Demo
-├── static/                         # 页面资源
-├── tests/rtc-core.test.mjs         # 核心回归测试
-├── utils/                          # 页面配置、错误展示和兼容入口
-└── uni_modules/
-    ├── em-agora-rtc-uts/
-    │   ├── utssdk/                 # Android/iOS 原生桥和视频组件
-    │   ├── index.js                # JS Facade
-    │   ├── session.js              # RtcCallSession 公共入口
-    │   ├── rtc-call-session.js     # 无头通话控制器
-    │   └── index.d.ts              # 类型声明
-    └── em-callkit-app/
-        ├── components/             # 一对一、一对多和图标组件
-        ├── mixins/                 # 默认 UI 共享行为
-        ├── static/                 # 通话图标和铃音
-        └── README.md               # UI 使用手册
+release/
+├── em-agora-rtc-uts/        + em-agora-rtc-uts.zip
+├── em-agora-rtc-uts-x/      + em-agora-rtc-uts-x.zip
+└── em-callkit-app/          + em-callkit-app.zip
 ```
+
+发布脚本会强制校验：
+
+- 每个包的版本号与自身 `changelog.md` 中的 `## <version>` 一致。
+- 产物不含 `.DS_Store`、空目录，且同步结果与 `packages/` 完全一致。
+- `em-agora-rtc-uts-x` 不含 JS Facade 与 `index.vue`，必须包含 `.uvue` 组件。
+- `em-agora-rtc-uts` 必须保留 JS Facade 与 nvue 组件，不包含 `.uvue` 组件。
+- `uni_modules.dependencies` 中的依赖都在发布列表内。
+
+约定：
+
+- 三个包各自独立版本号，互不绑定。
+- 建议发布顺序：`em-agora-rtc-uts` → `em-callkit-app`；`em-agora-rtc-uts-x` 可独立发布。
+- Git tag 使用 `<插件 ID>@<version>`，例如 `em-agora-rtc-uts@1.0.1`。
+- `release/` 为本地构建产物，已被 gitignore。
 
 ## 常见问题
 
-### 标准基座或 H5 为什么没有画面？
+**标准基座 / H5 为什么没有画面？**
+插件依赖原生 SDK 与 nvue/`.uvue` 原生视图，必须使用自定义基座或正式 App。
 
-当前插件依赖 Android/iOS 原生 SDK 和 nvue 原生组件，必须使用自定义基座或正式 App，不支持 H5、小程序和标准基座。
+**应该安装 `em-agora-rtc-uts` 还是 `em-agora-rtc-uts-x`？**
+看工程类型：传统 uni-app 用前者，uni-app x（含蒸汽模式）用后者。两者不要同时安装。
 
-### 为什么提示 Token 错误或 `-17`？
+**为什么 `examples/*/uni_modules` 修改后会被覆盖？**
+该目录由 `npm run sync` 生成。请修改 `packages/` 下对应源码，再重新同步。
 
-检查 App ID、Token、频道名和 UID 是否匹配，以及 Token 是否过期。`-17` 还可能由失败后的重复入房引起，请先离开并清理旧连接再重试。
+**视频画面黑屏或交换后消失？**
+检查页面是否为 `.nvue` / `.uvue`、原生视图是否设置了明确尺寸、同一 UID 是否绑定了多个 Canvas。主副画面交换应先统一解绑再统一绑定。
 
-### 原生组件为空或提示缺少渲染函数？
+**Token 报错（如 `-17`）？**
+确认 App ID、Token、频道名、UID 完全匹配且未过期；失败后先离开频道清理旧连接再重试。
 
-确认页面扩展名为 `.nvue`，并为视频组件设置明确尺寸。更新原生组件后需要重新制作自定义基座。
+## 文档索引
 
-### 画面黑屏或交换后消失？
-
-检查是否给同一 UID 绑定了多个 Canvas，以及主副窗口交换是否遵循“先统一解绑，再统一绑定”。摄像头关闭后的占位层和原生视图生命周期也应保持一致。
-
-更多 API、事件和故障排查见 [em-agora-rtc-uts 引擎手册](uni_modules/em-agora-rtc-uts/readme.md) 与 [em-callkit-app UI 手册](uni_modules/em-callkit-app/README.md)。
-
-## 贡献
-
-提交前请运行核心测试，并检查 diff 中不包含真实凭据、构建产物、本地签名、日志或个人路径。涉及原生代码的修改，请同时说明 Android/iOS 编译和真机验证结果。
+- 传统 uni-app 插件：[packages/em-agora-rtc-uts/readme.md](packages/em-agora-rtc-uts/readme.md)
+- uni-app x 插件：[packages/em-agora-rtc-uts-x/readme.md](packages/em-agora-rtc-uts-x/readme.md)
+- 通话 UI：[packages/em-callkit-app/README.md](packages/em-callkit-app/README.md)
+- 传统 Demo：[examples/uni-app-demo/README.md](examples/uni-app-demo/README.md)
+- uni-app x Demo：[examples/uni-app-x-demo/README.md](examples/uni-app-x-demo/README.md)
 
 ## 许可证
 
-当前项目未附加开源许可证；二次分发或商用前请先确认授权。
+当前仓库未附加开源许可证；二次分发或商用前请先确认授权。

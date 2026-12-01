@@ -1,0 +1,501 @@
+<template>
+  <scroll-view class="page" direction="vertical">
+    <view class="header">
+      <text class="title">Agora RTC · uni-app x 测试</text>
+      <text class="subtitle">标准模式 agora-video-view + UTS API 直连</text>
+    </view>
+
+    <view class="card">
+      <text class="label">App ID</text>
+      <input class="input" v-model="appId" placeholder="声网项目 App ID" />
+      <text class="label">频道名</text>
+      <input class="input" v-model="channelName" placeholder="两台设备使用相同频道名" />
+      <text class="label">临时 Token（测试模式可留空）</text>
+      <input class="input" v-model="token" placeholder="测试模式可留空" />
+      <text class="label">本端 UID（0 由 SDK 分配）</text>
+      <input class="input" v-model="uidText" type="number" placeholder="数字 UID" />
+
+      <view class="row">
+        <button class="btn btn-primary" :disabled="joined || busy" @click="onJoin">加入频道</button>
+        <button class="btn" :disabled="!joined && !busy" @click="onLeave">离开</button>
+      </view>
+      <view class="row">
+        <button class="btn btn-small" @click="onToggleMic">{{ micOn ? '关闭麦克风' : '打开麦克风' }}</button>
+        <button class="btn btn-small" @click="onToggleCamera">{{ cameraOn ? '关闭摄像头' : '打开摄像头' }}</button>
+      </view>
+      <view class="row">
+        <button class="btn btn-small" @click="onSwitchCamera">切换摄像头</button>
+        <button class="btn btn-small" @click="onToggleSpeaker">{{ speakerOn ? '切换听筒' : '切换扬声器' }}</button>
+      </view>
+      <text class="hint">状态：{{ statusText }}</text>
+    </view>
+
+    <view class="videos">
+      <view class="video-box">
+        <text class="video-title">本地预览</text>
+        <view class="video-wrap">
+          <agora-video-view ref="localView" class="video" render-type="texture" @bind-error="onBindError" />
+        </view>
+      </view>
+      <view v-if="remoteUid > 0" class="video-box">
+        <text class="video-title">远端 {{ remoteUid }}</text>
+        <view class="video-wrap">
+          <agora-video-view :uid="remoteUid" class="video" render-type="texture" @bind-error="onBindError" />
+        </view>
+      </view>
+    </view>
+
+    <view class="card">
+      <view class="logs-head">
+        <text class="label">事件日志</text>
+        <text class="clear" @click="clearLogs">清空</text>
+      </view>
+      <text v-for="(line, index) in logs" :key="index" class="log-line">{{ line }}</text>
+      <text v-if="logs.length == 0" class="log-empty">暂无日志</text>
+    </view>
+  </scroll-view>
+</template>
+
+<script setup lang="uts">
+  import {
+    createRtcEngine,
+    destroyRtcEngine,
+    joinChannel,
+    leaveChannel,
+    enableVideo,
+    startPreview,
+    stopPreview,
+    requestPermissions,
+    setEventListener,
+    switchCamera,
+    setEnableSpeakerphone,
+    muteLocalAudioStream,
+    muteLocalVideoStream,
+    JoinChannelOptions,
+    PermissionOptions
+  } from '@/uni_modules/em-agora-rtc-uts-x'
+
+  const appId = ref('')
+  const channelName = ref('')
+  const token = ref('')
+  const uidText = ref('')
+  const busy = ref(false)
+  const joined = ref(false)
+  const micOn = ref(true)
+  const cameraOn = ref(true)
+  const speakerOn = ref(true)
+  const remoteUid = ref(0)
+  const logs = ref<string[]>([])
+  const localView = ref<ComponentPublicInstance | null>(null)
+  let joinTimer : number = -1
+
+  function addLog(line : string) {
+    // 同时输出到设备日志，便于无法查看页面时排查。
+    console.log('[rtc-demo] ' + line)
+    const current = logs.value
+    const next : string[] = []
+    const start = current.length > 49 ? current.length - 49 : 0
+    for (let i = start; i < current.length; i++) {
+      next.push(current[i])
+    }
+    next.push(line)
+    logs.value = next
+  }
+
+  function clearJoinTimer() {
+    if (joinTimer >= 0) {
+      clearTimeout(joinTimer)
+      joinTimer = -1
+    }
+  }
+
+  function errorHint(code : number) : string {
+    if (code == 101) return 'App ID 无效'
+    if (code == 109) return 'Token 已过期'
+    if (code == 110) return 'Token 无效（该 App ID 开启了证书，需填写有效 Token）'
+    if (code == 17) return '请求过于频繁'
+    if (code == 18) return '频道使用中'
+    return ''
+  }
+
+  function clearLogs() {
+    logs.value = [] as string[]
+  }
+
+  const statusText = computed(() : string => {
+    if (joined.value) return '已加入频道'
+    return busy.value ? '处理中…' : '未加入'
+  })
+
+  function toast(title : string) {
+    uni.showToast({
+      title: title,
+      icon: 'none'
+    })
+  }
+
+  function resolveUid() : number {
+    const raw = uidText.value.trim()
+    if (raw.length == 0) return 0
+    const value = parseInt(raw)
+    return value > 0 ? value : 0
+  }
+
+  function bindLocalView() {
+    const view = localView.value
+    if (view == null) {
+      addLog('本地视图尚未就绪')
+      return
+    }
+    view!.$callMethod('bindVideo', 0)
+    addLog('已绑定本地预览')
+  }
+
+  function unbindLocalView() {
+    const view = localView.value
+    if (view == null) return
+    view!.$callMethod('unbindVideo')
+  }
+
+  /**
+   * 跨 UTS→JS 传递的 UTSJSONObject 在 iOS 上会变成普通 JS 对象（没有 getNumber/getString），
+   * 因此统一用下标读取字段。
+   */
+  function readNumber(data : UTSJSONObject, key : string) : number | null {
+    const value = data[key]
+    if (value == null) return null
+    const parsed = parseInt(value.toString())
+    if (isNaN(parsed)) return null
+    return parsed
+  }
+
+  function readString(data : UTSJSONObject, key : string) : string | null {
+    const value = data[key]
+    if (value == null) return null
+    return value.toString()
+  }
+
+  function onBindError(detail : UTSJSONObject) {
+    const code = readNumber(detail, 'code')
+    const operation = readString(detail, 'operation')
+    const uid = readNumber(detail, 'uid')
+    addLog(`bind-error operation=${operation ?? ''} uid=${uid ?? 0} code=${code ?? 0}`)
+  }
+
+  function onJoin() {
+    if (busy.value || joined.value) return
+    const app = appId.value.trim()
+    const channel = channelName.value.trim()
+    if (app.length == 0 || channel.length == 0) {
+      toast('请填写 App ID 和频道名')
+      return
+    }
+    busy.value = true
+    addLog('请求摄像头/麦克风权限…')
+    requestPermissions({ audio: true, video: true } as PermissionOptions, (granted : boolean) => {
+      if (!granted) {
+        busy.value = false
+        addLog('权限被拒绝')
+        toast('需要摄像头和麦克风权限')
+        return
+      }
+      addLog('权限已授予')
+      doJoin(app, channel)
+    })
+  }
+
+  function doJoin(app : string, channel : string) {
+    let createCode = createRtcEngine(app)
+    if (createCode == -1002) {
+      // App ID 变化时先销毁旧引擎再重建。
+      destroyRtcEngine()
+      createCode = createRtcEngine(app)
+    }
+    if (createCode != 0) {
+      busy.value = false
+      addLog(`createRtcEngine 失败 code=${createCode}`)
+      toast('初始化 RTC 失败')
+      return
+    }
+    addLog('RTC 引擎已初始化')
+
+    const options = {
+      channelName: channel,
+      token: token.value.trim(),
+      uid: resolveUid(),
+      publishAudio: true,
+      publishVideo: true,
+      autoSubscribeAudio: true,
+      autoSubscribeVideo: true
+    } as JoinChannelOptions
+
+    const joinCode = joinChannel(options)
+    if (joinCode != 0) {
+      busy.value = false
+      addLog(`joinChannel 失败 code=${joinCode}`)
+      toast('加入频道失败')
+      return
+    }
+    addLog('joinChannel 调用成功，等待回调…')
+
+    // 15 秒内没有 joinChannelSuccess 就认为失败，避免状态一直停在“处理中”。
+    clearJoinTimer()
+    joinTimer = setTimeout(() => {
+      joinTimer = -1
+      if (joined.value) return
+      busy.value = false
+      addLog('入房超时（15 秒）：请检查 App ID / Token / 网络')
+      toast('加入频道超时')
+    }, 15000)
+
+    // 入房后开启视频模块，先解绑再绑定，避免旧 Engine 的画布残留。
+    const videoCode = enableVideo()
+    addLog(`enableVideo code=${videoCode}`)
+    unbindLocalView()
+    bindLocalView()
+    const previewCode = startPreview()
+    addLog(`startPreview code=${previewCode}`)
+  }
+
+  function onLeave() {
+    if (!joined.value && !busy.value) {
+      toast('当前不在频道中')
+      return
+    }
+    clearJoinTimer()
+    unbindLocalView()
+    remoteUid.value = 0
+    stopPreview()
+    leaveChannel()
+    joined.value = false
+    busy.value = false
+    addLog('已离开频道')
+  }
+
+  function onToggleMic() {
+    micOn.value = !micOn.value
+    const code = muteLocalAudioStream(!micOn.value)
+    addLog(`麦克风${micOn.value ? '开' : '关'} code=${code}`)
+  }
+
+  function onToggleCamera() {
+    cameraOn.value = !cameraOn.value
+    const code = muteLocalVideoStream(!cameraOn.value)
+    addLog(`摄像头${cameraOn.value ? '开' : '关'} code=${code}`)
+  }
+
+  function onSwitchCamera() {
+    const code = switchCamera()
+    addLog(`切换摄像头 code=${code}`)
+  }
+
+  function onToggleSpeaker() {
+    speakerOn.value = !speakerOn.value
+    const code = setEnableSpeakerphone(speakerOn.value)
+    addLog(`扬声器${speakerOn.value ? '开' : '关'} code=${code}`)
+  }
+
+  function setupRtcEvents() {
+    setEventListener((event : string, data : UTSJSONObject) => {
+      // 先打印事件名，确保即使后续字段解析异常也能看到回调是否到达。
+      addLog('事件：' + event)
+      try {
+        const uid = readNumber(data, 'uid')
+        const state = readNumber(data, 'state')
+        const reason = readNumber(data, 'reason')
+        const code = readNumber(data, 'code')
+        let line = event
+        if (uid != null) line = line + ` uid=${uid!}`
+        if (state != null) line = line + ` state=${state!}`
+        if (reason != null) line = line + ` reason=${reason!}`
+        if (code != null) line = line + ` code=${code!}`
+        addLog(line)
+
+        if (event == 'joinChannelSuccess') {
+          clearJoinTimer()
+          joined.value = true
+          busy.value = false
+          toast('已加入频道')
+        } else if (event == 'leaveChannel') {
+          clearJoinTimer()
+          joined.value = false
+          busy.value = false
+        } else if (event == 'userJoined') {
+          if (uid != null) remoteUid.value = uid!
+        } else if (event == 'userOffline') {
+          if (uid != null && remoteUid.value == uid!) remoteUid.value = 0
+        } else if (event == 'error') {
+          if (!joined.value) {
+            clearJoinTimer()
+            busy.value = false
+            // 入房失败后离开频道，否则再次加入会返回 -17（请求被拒绝）。
+            leaveChannel()
+          }
+          if (code != null) {
+            const hint = errorHint(code!)
+            if (hint.length > 0) addLog('错误说明：' + hint)
+          }
+        } else if (event == 'connectionStateChanged') {
+          // Agora 连接状态 5 = FAILED，此时不会再有 joinChannelSuccess。
+          if (state != null && state! == 5 && !joined.value) {
+            clearJoinTimer()
+            busy.value = false
+            leaveChannel()
+            toast('连接失败，请检查网络或 Token')
+          }
+        }
+      } catch (e) {
+        addLog('事件处理异常：' + e.toString())
+      }
+    })
+  }
+
+  function cleanup() {
+    clearJoinTimer()
+    setEventListener(null)
+    unbindLocalView()
+    remoteUid.value = 0
+    stopPreview()
+    leaveChannel()
+    destroyRtcEngine()
+    joined.value = false
+    busy.value = false
+  }
+
+  onMounted(() => {
+    setupRtcEvents()
+    addLog('页面就绪 v5，等待加入频道')
+  })
+
+  onUnmounted(() => {
+    cleanup()
+  })
+</script>
+
+<style>
+  .page {
+    flex: 1;
+    background-color: #0b1220;
+  }
+
+  .header {
+    padding: 28px 20px 12px;
+  }
+
+  .title {
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: 600;
+  }
+
+  .subtitle {
+    margin-top: 8px;
+    color: #94a4c3;
+    font-size: 13px;
+  }
+
+  .card {
+    margin: 12px 16px;
+    padding: 16px;
+    border-radius: 14px;
+    background-color: #ffffff;
+  }
+
+  .label {
+    margin-top: 10px;
+    margin-bottom: 6px;
+    color: #43506a;
+    font-size: 13px;
+  }
+
+  .input {
+    height: 42px;
+    padding: 0 12px;
+    border-radius: 8px;
+    background-color: #f3f5f9;
+    color: #172033;
+    font-size: 14px;
+  }
+
+  .row {
+    flex-direction: row;
+    margin-top: 12px;
+  }
+
+  .btn {
+    flex: 1;
+    height: 42px;
+    margin-right: 8px;
+    border-radius: 10px;
+    background-color: #eef2ff;
+    color: #3557b7;
+    font-size: 14px;
+  }
+
+  .btn-primary {
+    background-color: #4d7cfe;
+    color: #ffffff;
+  }
+
+  .btn-small {
+    font-size: 12px;
+  }
+
+  .hint {
+    margin-top: 12px;
+    color: #5a6a86;
+    font-size: 13px;
+  }
+
+  .videos {
+    flex-direction: row;
+    margin: 0 8px;
+  }
+
+  .video-box {
+    flex: 1;
+    margin: 8px;
+  }
+
+  .video-title {
+    margin-bottom: 6px;
+    color: #cbd5e1;
+    font-size: 12px;
+  }
+
+  .video-wrap {
+    height: 180px;
+    border-radius: 10px;
+    overflow: hidden;
+    background-color: #111827;
+  }
+
+  .video {
+    width: 100%;
+    height: 100%;
+  }
+
+  .logs-head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .clear {
+    color: #4d7cfe;
+    font-size: 12px;
+  }
+
+  .log-line {
+    margin-top: 4px;
+    color: #43506a;
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  .log-empty {
+    margin-top: 8px;
+    color: #9aa6b8;
+    font-size: 12px;
+  }
+</style>
