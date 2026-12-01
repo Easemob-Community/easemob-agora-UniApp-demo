@@ -1,5 +1,15 @@
 # 更新日志
 
+## 1.1.0 (2026-12-01)
+补齐 uni-app x 工程能力，同时保留原生低层 API 的兼容性。
+
+- 新增 `rtc-facade.uts`：统一 `RtcError` 错误模型、多监听 `on/off`、Promise API、Engine 操作串行化与 owner 隔离。
+- 新增 `joinChannelAndWait`：等待真实入房结果，处理鉴权失败、连接失败、15 秒超时、主动离开及销毁取消。
+- 新增 `rtc-call-session.uts`：提供 `RtcCallSession` 状态机、代际取消、断线失败重试和设备操作。
+- 新增 `rtc-logger.uts`：脱敏诊断日志写入 App 私有用户目录，单文件 2 MiB 截断，支持开关、flush 和清空。
+- 新增 `rtc-facade.d.ts` 与 `rtc-call-session.d.ts` 类型声明；原生低层入口及现有 `agora-video-view` 用法保持不变。
+- 不包含传统 uni-app 的 nvue 组件和默认通话 UI。
+
 ## 1.0.0 (2026-12-01)
 首个独立 uni-app x 发布版本。
 

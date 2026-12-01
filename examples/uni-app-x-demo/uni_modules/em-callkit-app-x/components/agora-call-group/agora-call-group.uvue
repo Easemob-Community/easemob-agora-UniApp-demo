@@ -1,0 +1,681 @@
+<template>
+  <view class="group-call" :style="rootStyle">
+    <view v-if="showHeaderValue" class="top-bar" :style="headerContainerStyle">
+      <slot name="header" :title="titleText" :state="callState">
+        <text v-if="titleText.length > 0" class="top-title" :style="mutedTextStyle">{{ titleText }}</text>
+        <view v-if="joined" class="member-badge"><text class="member-badge-text">{{ memberCount }}</text></view>
+      </slot>
+    </view>
+
+    <view v-if="showStatus" class="group-status" :style="statusStyle">
+      <slot v-if="isPermissionError" name="permission-denied" :error="lastError" :state="callState">
+        <text class="group-error" :style="errorTextStyle">{{ statusText }}</text>
+      </slot>
+      <slot v-else-if="lastError != null" name="error" :error="lastError" :state="callState">
+        <text class="group-error" :style="errorTextStyle">{{ statusText }}</text>
+      </slot>
+      <slot v-else-if="joining" name="loading" :state="callState">
+        <text class="group-status-text" :style="statusTextStyle">{{ statusText }}</text>
+      </slot>
+      <slot v-else-if="joined && remoteUids.length == 0" name="empty" :state="callState">
+        <text class="group-status-text" :style="statusTextStyle">等待其他成员加入</text>
+      </slot>
+      <slot v-else name="status" :state="callState" :status-text="statusText">
+        <text class="group-status-text" :style="statusTextStyle">{{ statusText }}</text>
+      </slot>
+      <text v-if="hiddenRemoteCount > 0" class="group-hidden" :style="mutedTextStyle">另有 {{ hiddenRemoteCount }} 人未显示</text>
+      <view v-if="canJoin && (!autoJoinValue || lastError != null)" class="group-join" :style="accentStyle" @click="startJoin">
+        <text class="group-control-text" :style="textStyle">{{ lastError != null ? '重试' : '加入通话' }}</text>
+      </view>
+    </view>
+
+    <scroll-view class="grid-scroll" scroll-y>
+      <view class="stage">
+        <view class="remote-grid" :style="gridStyle">
+          <view v-if="expanded" class="featured-spacer" :style="featuredSpacerStyle"></view>
+
+          <view class="remote-card" :style="tileStyle(0)" @click="handleGridTap(0)">
+            <agora-video-view v-if="isVideo && joined" ref="localGridVideo" :uid="0" render-mode="hidden" render-type="texture"
+              :style="tileVideoStyle(0)" @bind-error="onVideoBindError" />
+            <view class="tap-layer" :style="tileVideoStyle(0)"></view>
+            <view v-if="!isVideo || !joined || videoMuted" class="card-placeholder" :style="placeholderTileStyle(0)">
+              <slot name="local-placeholder" :uid="localUid" :muted="videoMuted">
+                <view class="card-avatar" :style="accentStyle"><text class="card-avatar-text">我</text></view>
+                <text class="placeholder-label" :style="mutedTextStyle">{{ isVideo && videoMuted ? '摄像头已关闭' : '本地音频' }}</text>
+              </slot>
+            </view>
+            <text class="card-label" :style="cardLabelStyle">我</text>
+            <slot name="local-overlay" :uid="localUid" :audio-muted="audioMuted" :video-muted="videoMuted" />
+          </view>
+
+          <view v-for="remoteUid in displayRemoteUids" :key="remoteUid" class="remote-card" :style="tileStyle(remoteUid)"
+            @click="handleGridTap(remoteUid)">
+            <agora-video-view v-if="isVideo" :ref="'remoteVideo' + remoteUid" :uid="remoteUid" render-mode="hidden" render-type="texture"
+              :style="tileVideoStyle(remoteUid)" @bind-error="onVideoBindError" />
+            <view class="tap-layer" :style="tileVideoStyle(remoteUid)"></view>
+            <view v-if="!isVideo || remoteVideoOffUids.indexOf(remoteUid) >= 0" class="card-placeholder"
+              :style="placeholderTileStyle(remoteUid)">
+              <slot name="remote-placeholder" :uid="remoteUid" :video-off="true">
+                <view class="card-avatar" :style="accentStyle">
+                  <image v-if="remoteAvatarURL(remoteUid).length > 0" class="card-avatar-image" :src="remoteAvatarURL(remoteUid)"
+                    mode="aspectFill" @error="markRemoteAvatarFailed(remoteUid)" />
+                  <text v-else class="card-avatar-text">{{ remoteInitial(remoteUid) }}</text>
+                </view>
+                <text class="placeholder-label" :style="mutedTextStyle">{{ isVideo ? '摄像头已关闭' : '远端音频' }}</text>
+              </slot>
+            </view>
+            <view v-if="isRemoteAudioMuted(remoteUid)" class="card-mute"><agora-call-icon name="microphone-off" :size="14" /></view>
+            <text class="card-label" :style="cardLabelStyle">{{ remoteDisplayName(remoteUid) }}</text>
+            <slot name="remote-overlay" :uid="remoteUid" :audio-muted="isRemoteAudioMuted(remoteUid)"
+              :video-off="remoteVideoOffUids.indexOf(remoteUid) >= 0" />
+          </view>
+
+          <view v-for="participant in pendingValues" :key="'pending-' + participant.userId" class="remote-card pending-card"
+            :style="cardStyle">
+            <view class="card-placeholder pending-placeholder" :style="pendingPlaceholderStyle">
+              <view class="pending-avatar" :style="accentStyle">
+                <image v-if="pendingAvatarURL(participant).length > 0" class="pending-avatar-image" :src="pendingAvatarURL(participant)"
+                  mode="aspectFill" @error="markPendingAvatarFailed(participant.userId)" />
+                <text v-else class="pending-avatar-text">{{ pendingInitial(participant) }}</text>
+              </view>
+              <text class="placeholder-label" :style="mutedTextStyle">{{ pendingHint(participant) }}</text>
+            </view>
+            <text class="card-label" :style="cardLabelStyle">{{ participant.nickname ?? participant.userId }}</text>
+          </view>
+        </view>
+      </view>
+    </scroll-view>
+
+    <view class="group-controls" :style="controlsStyle">
+      <slot v-if="showControlsValue" name="controls" :audio-muted="audioMuted" :video-muted="videoMuted"
+        :speaker-enabled="speakerphoneEnabled" :joined="joined">
+        <view v-if="isVideo" class="control-row">
+          <view class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="audioMuted ? controlOffStyle : controlStyle" @click="toggleAudio">
+              <slot name="audio-icon" :muted="audioMuted"><agora-call-icon :name="audioMuted ? 'microphone-off' : 'microphone'" :size="26" /></slot>
+            </view>
+            <text class="control-label" :style="textStyle">麦克风</text>
+            <text class="control-state" :style="mutedTextStyle">{{ audioMuted ? '已关闭' : '已开启' }}</text>
+          </view>
+          <view class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="videoMuted ? controlOffStyle : controlStyle" @click="toggleVideo">
+              <slot name="video-icon" :muted="videoMuted"><agora-call-icon :name="videoMuted ? 'video-off' : 'video'" :size="26" /></slot>
+            </view>
+            <text class="control-label" :style="textStyle">摄像头</text>
+            <text class="control-state" :style="mutedTextStyle">{{ videoMuted ? '已关闭' : '已开启' }}</text>
+          </view>
+          <view class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="speakerphoneEnabled ? controlStyle : controlOffStyle" @click="toggleSpeaker">
+              <slot name="speaker-icon" :enabled="speakerphoneEnabled"><agora-call-icon :name="speakerphoneEnabled ? 'speaker' : 'earpiece'" :size="26" /></slot>
+            </view>
+            <text class="control-label" :style="textStyle">扬声器</text>
+            <text class="control-state" :style="mutedTextStyle">{{ speakerphoneEnabled ? '已开启' : '已关闭' }}</text>
+          </view>
+        </view>
+
+        <view class="action-row">
+          <view v-if="isVideo" class="control-item" :style="controlItemStyle"></view>
+          <view v-else class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="audioMuted ? controlOffStyle : controlStyle" @click="toggleAudio">
+              <slot name="audio-icon" :muted="audioMuted"><agora-call-icon :name="audioMuted ? 'microphone-off' : 'microphone'" :size="26" /></slot>
+            </view>
+            <text class="control-label" :style="textStyle">麦克风</text>
+            <text class="control-state" :style="mutedTextStyle">{{ audioMuted ? '已关闭' : '已开启' }}</text>
+          </view>
+          <view class="control-item" :style="controlItemStyle">
+            <view class="hangup-button" :style="dangerStyle" @click="endCall">
+              <slot name="hangup-icon"><agora-call-icon name="hangup" :size="34" /></slot>
+            </view>
+            <text class="hangup-label" :style="textStyle">挂断</text>
+          </view>
+          <view v-if="isVideo" class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="controlStyle" @click="flipCamera">
+              <slot name="camera-icon"><agora-call-icon name="camera-switch" :size="26" /></slot>
+            </view>
+            <text class="control-label" :style="textStyle">翻转摄像头</text>
+          </view>
+          <view v-else class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="speakerphoneEnabled ? controlStyle : controlOffStyle" @click="toggleSpeaker">
+              <slot name="speaker-icon" :enabled="speakerphoneEnabled"><agora-call-icon :name="speakerphoneEnabled ? 'speaker' : 'earpiece'" :size="26" /></slot>
+            </view>
+            <text class="control-label" :style="textStyle">扬声器</text>
+            <text class="control-state" :style="mutedTextStyle">{{ speakerphoneEnabled ? '已开启' : '已关闭' }}</text>
+          </view>
+        </view>
+      </slot>
+      <slot name="control-extra" />
+    </view>
+    <slot name="footer" />
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { CallUiHooks, CallUiStore, CALL_UI_STATE } from '../../call-ui.uts'
+  import { SessionJoinOptions } from '@/uni_modules/em-agora-rtc-uts-x/rtc-call-session'
+  import { RTC_CONNECTION_STATE, REMOTE_MEDIA_STATE } from '@/uni_modules/em-agora-rtc-uts-x/rtc-facade'
+
+  type AgoraCallTheme = {
+    backgroundColor? : string
+    headerBackgroundColor? : string
+    cardBackgroundColor? : string
+    textColor? : string
+    mutedTextColor? : string
+    statusTextColor? : string
+    errorTextColor? : string
+    placeholderBackgroundColor? : string
+    controlBackgroundColor? : string
+    controlMutedColor? : string
+    accentColor? : string
+    dangerColor? : string
+  }
+
+  type PendingParticipant = {
+    userId : string
+    nickname? : string
+    avatarURL? : string
+    state? : string
+  }
+
+  type VideoWindow = {
+    ref : string
+    uid : number
+  }
+
+  type BindTarget = {
+    ref : string
+    uid : number
+    view : ComponentPublicInstance
+  }
+
+  const STAGE_PADDING = 12
+  const CARD_GAP = 8
+  const VIDEO_BIND_RETRY_DELAY_MS = 80
+  const VIDEO_BIND_MAX_ATTEMPTS = 6
+
+  const props = defineProps<{
+    appId : string
+    channelName : string
+    token ?: string
+    uid ?: number
+    mediaType ?: string
+    autoJoin ?: boolean
+    title ?: string
+    showHeader ?: boolean
+    showControls ?: boolean
+    initialAudioMuted ?: boolean
+    initialVideoMuted ?: boolean
+    videoEncoderWidth ?: number
+    videoEncoderHeight ?: number
+    videoEncoderFrameRate ?: number
+    videoOrientationMode ?: string
+    theme ?: AgoraCallTheme
+    columns ?: number
+    maxRemoteUsers ?: number
+    cardAspectRatio ?: number
+    pendingParticipants ?: PendingParticipant[]
+    remoteProfiles ?: UTSJSONObject
+  }>()
+
+  const emit = defineEmits<{
+    (e : string, data ?: any) : void
+  }>()
+
+  /** store 只依赖这个稳定签名的事件出口，不直接依赖 Vue 的 emit 类型。 */
+  const emitEvent = (event : string, data ?: any) : void => {
+    emit(event, data)
+  }
+
+  const instance = getCurrentInstance()
+  const remoteUids = ref<number[]>([])
+  const remoteVideoOffUids = ref<number[]>([])
+  const remoteAudioMutedUids = ref<number[]>([])
+  const expandedUid = ref(-1)
+  const videoSizes = ref<UTSJSONObject>({} as UTSJSONObject)
+  const remoteAvatarFailed = ref<string[]>([])
+  const pendingAvatarFailed = ref<string[]>([])
+  const boundViews = new Map<string, ComponentPublicInstance>()
+  const boundUids = new Map<string, number>()
+  let videoBindRetryTimer = -1
+
+  const store = new CallUiStore({
+    onCallJoined: (data : UTSJSONObject) => {
+      syncVideoWindows()
+    },
+    onCallLeft: (data : UTSJSONObject) => {
+      unbindAllVideos()
+      remoteUids.value = []
+      remoteVideoOffUids.value = []
+      remoteAudioMutedUids.value = []
+      remoteAvatarFailed.value = []
+      pendingAvatarFailed.value = []
+      videoSizes.value = {} as UTSJSONObject
+      expandedUid.value = -1
+    },
+    onRemoteUserJoined: (data : UTSJSONObject) => {
+      const uid = fieldNumber(data, 'uid')
+      addUid(remoteUids.value, uid, (next : number[]) => remoteUids.value = next)
+      removeUid(remoteVideoOffUids.value, uid, (next : number[]) => remoteVideoOffUids.value = next)
+      removeUid(remoteAudioMutedUids.value, uid, (next : number[]) => remoteAudioMutedUids.value = next)
+      if (expandedUid.value > 0 && displayRemoteUids.value.indexOf(expandedUid.value) < 0) expandedUid.value = -1
+      syncVideoWindows()
+    },
+    onRemoteUserOffline: (data : UTSJSONObject) => {
+      const uid = fieldNumber(data, 'uid')
+      if (expandedUid.value == uid) expandedUid.value = -1
+      removeUid(remoteUids.value, uid, (next : number[]) => remoteUids.value = next)
+      removeUid(remoteVideoOffUids.value, uid, (next : number[]) => remoteVideoOffUids.value = next)
+      removeUid(remoteAudioMutedUids.value, uid, (next : number[]) => remoteAudioMutedUids.value = next)
+      syncVideoWindows()
+    },
+    onRemoteVideoState: (data : UTSJSONObject) => {
+      const uid = fieldNumber(data, 'uid')
+      if (remoteUids.value.indexOf(uid) < 0) return
+      const state = fieldNumber(data, 'state')
+      if (state == REMOTE_MEDIA_STATE.STOPPED) addUid(remoteVideoOffUids.value, uid, (next : number[]) => remoteVideoOffUids.value = next)
+      if (state == REMOTE_MEDIA_STATE.STARTING || state == REMOTE_MEDIA_STATE.DECODING) {
+        removeUid(remoteVideoOffUids.value, uid, (next : number[]) => remoteVideoOffUids.value = next)
+        syncVideoWindows()
+      }
+    },
+    onRemoteAudioState: (data : UTSJSONObject) => {
+      const uid = fieldNumber(data, 'uid')
+      if (remoteUids.value.indexOf(uid) < 0) return
+      if (fieldNumber(data, 'state') == REMOTE_MEDIA_STATE.STOPPED) {
+        addUid(remoteAudioMutedUids.value, uid, (next : number[]) => remoteAudioMutedUids.value = next)
+      } else {
+        removeUid(remoteAudioMutedUids.value, uid, (next : number[]) => remoteAudioMutedUids.value = next)
+      }
+    },
+    onVideoSizeChanged: (data : UTSJSONObject) => {
+      const uid = fieldNumber(data, 'uid')
+      const width = fieldNumber(data, 'width')
+      const height = fieldNumber(data, 'height')
+      if (width <= 0 || height <= 0) return
+      const rotated = fieldNumber(data, 'rotation') % 180 != 0
+      const next = {} as UTSJSONObject
+      Object.keys(videoSizes.value).forEach((key : string) => next[key] = videoSizes.value[key])
+      next[String(uid)] = {
+        width: rotated ? height : width,
+        height: rotated ? width : height
+      } as UTSJSONObject
+      videoSizes.value = next
+    },
+    onConnectionFailure: () => unbindAllVideos(),
+    onConnectionStateChanged: (data : UTSJSONObject) => {
+      if (fieldNumber(data, 'state') == RTC_CONNECTION_STATE.CONNECTED && joined.value) syncVideoWindows(true)
+    },
+    onLocalVideoChanged: (muted : boolean) => {
+      if (!muted) syncVideoWindows(true)
+    },
+    onPreviewResumed: () => syncVideoWindows(true),
+    beforeCallDispose: () => unbindAllVideos()
+  } as CallUiHooks, emitEvent, props.mediaType ?? 'video')
+
+  const callState = store.callState
+  const localUid = store.localUid
+  const audioMuted = store.audioMuted
+  const videoMuted = store.videoMuted
+  const speakerphoneEnabled = store.speakerphoneEnabled
+  const statusText = store.statusText
+  const lastError = store.lastError
+  const reconnecting = store.reconnecting
+  const windowWidth = store.windowWidth
+  const windowHeight = store.windowHeight
+  const safeAreaTop = store.safeAreaTop
+  const safeAreaBottom = store.safeAreaBottom
+
+  const isVideo = computed(() : boolean => (props.mediaType ?? 'video') == 'video')
+  const autoJoinValue = computed(() : boolean => props.autoJoin ?? true)
+  const showHeaderValue = computed(() : boolean => props.showHeader ?? true)
+  const showControlsValue = computed(() : boolean => props.showControls ?? true)
+  const joined = computed(() : boolean => callState.value == CALL_UI_STATE.JOINED)
+  const joining = computed(() : boolean => store.joining)
+  const canJoin = computed(() : boolean => store.canJoin)
+  const titleText = computed(() : string => props.title ?? (isVideo.value ? '多人音视频通话' : '多人语音通话'))
+  const memberCount = computed(() : number => remoteUids.value.length + 1)
+  const isPermissionError = computed(() : boolean => lastError.value != null && lastError.value!.category == 'permission')
+  const pendingValues = computed(() : PendingParticipant[] => props.pendingParticipants ?? [])
+  const expanded = computed(() : boolean => expandedUid.value >= 0)
+
+  const displayRemoteUids = computed(() : number[] => {
+    const limit = Math.max(0, Math.floor(props.maxRemoteUsers ?? 0))
+    return limit > 0 ? remoteUids.value.slice(0, limit) : remoteUids.value
+  })
+  const hiddenRemoteCount = computed(() : number => Math.max(0, remoteUids.value.length - displayRemoteUids.value.length))
+  const participantCount = computed(() : number => displayRemoteUids.value.length + pendingValues.value.length + 1)
+  const normalizedColumns = computed(() : number => Math.max(1, Math.min(4, Math.round(props.columns ?? 3))))
+  const normalizedAspectRatio = computed(() : number => (props.cardAspectRatio ?? 0.75) > 0 ? props.cardAspectRatio! : 0.75)
+  const gridColumns = computed(() : number => {
+    const max = Math.min(3, normalizedColumns.value)
+    if (expanded.value) return max
+    return participantCount.value <= 2 ? Math.min(2, max) : max
+  })
+  const remainingCount = computed(() : number => Math.max(0, participantCount.value - (expanded.value ? 1 : 0)))
+  const cardWidth = computed(() : number => {
+    const columns = gridColumns.value
+    return Math.floor((windowWidth.value - STAGE_PADDING * 2 - columns * CARD_GAP) / columns)
+  })
+  const cardHeight = computed(() : number => Math.max(64, Math.floor(cardWidth.value / normalizedAspectRatio.value)))
+  const headerHeight = computed(() : number => safeAreaTop.value + 52)
+  const estimatedControlsHeight = computed(() : number => safeAreaBottom.value + (isVideo.value ? 238 : 142))
+  const featuredWidth = computed(() : number => windowWidth.value - STAGE_PADDING * 2)
+  const availableMainHeight = computed(() : number => Math.max(140,
+    windowHeight.value - headerHeight.value - estimatedControlsHeight.value - cardHeight.value - CARD_GAP - STAGE_PADDING - 4))
+  const expandedAspectRatio = computed(() : number => {
+    if (expandedUid.value < 0) return normalizedAspectRatio.value
+    const value = videoSizes.value[String(expandedUid.value)]
+    if (value == null) return normalizedAspectRatio.value
+    const size = value as UTSJSONObject
+    const width = fieldNumber(size, 'width')
+    const height = fieldNumber(size, 'height')
+    return width > 0 && height > 0 ? width / height : normalizedAspectRatio.value
+  })
+  const featuredHeight = computed(() : number => Math.max(140,
+    Math.min(Math.round(featuredWidth.value / expandedAspectRatio.value), availableMainHeight.value)))
+
+  function color(value : string | undefined, fallback : string) : string {
+    return value ?? fallback
+  }
+  const rootStyle = computed(() : string => `background-color:${color(props.theme?.backgroundColor, '#0b0b0f')}`)
+  const headerContainerStyle = computed(() : string =>
+    `background-color:${color(props.theme?.headerBackgroundColor, 'transparent')};padding-top:${safeAreaTop.value}px;height:${headerHeight.value}px`)
+  const textStyle = computed(() : string => `color:${color(props.theme?.textColor, '#ffffff')}`)
+  const mutedTextStyle = computed(() : string => `color:${color(props.theme?.mutedTextColor, 'rgba(255,255,255,0.72)')}`)
+  const statusTextStyle = computed(() : string => `color:${color(props.theme?.statusTextColor, 'rgba(255,255,255,0.88)')}`)
+  const errorTextStyle = computed(() : string => `color:${color(props.theme?.errorTextColor, '#ff9aa6')}`)
+  const placeholderStyle = computed(() : string => `background-color:${color(props.theme?.placeholderBackgroundColor, '#1b1e25')}`)
+  const controlStyle = computed(() : string => `background-color:${color(props.theme?.controlBackgroundColor, '#ffffff')}`)
+  const controlOffStyle = computed(() : string => `background-color:${color(props.theme?.controlMutedColor, 'rgba(255,255,255,0.32)')}`)
+  const accentStyle = computed(() : string => `background-color:${color(props.theme?.accentColor, '#4d7cfe')}`)
+  const dangerStyle = computed(() : string => `background-color:${color(props.theme?.dangerColor, '#ff3b30')}`)
+  const cardLabelStyle = computed(() : string => textStyle.value)
+  const controlsStyle = computed(() : string => `padding-bottom:${safeAreaBottom.value + 18}px`)
+  const statusStyle = computed(() : string => `top:${headerHeight.value + 4}px`)
+  const controlItemStyle = computed(() : string => `width:${Math.floor((windowWidth.value - 32) / 3)}px`)
+  const cardStyle = computed(() : string =>
+    `width:${cardWidth.value}px;height:${cardHeight.value}px;background-color:${color(props.theme?.cardBackgroundColor, '#1b1e25')}`)
+  const videoStyle = computed(() : string => `width:${cardWidth.value}px;height:${cardHeight.value}px`)
+  const pendingPlaceholderStyle = computed(() : string => `${videoStyle.value};${placeholderStyle.value}`)
+  const featuredVideoStyle = computed(() : string => `width:${featuredWidth.value}px;height:${featuredHeight.value}px`)
+  const featuredSpacerStyle = computed(() : string =>
+    `width:${featuredWidth.value}px;height:${featuredHeight.value}px;margin-bottom:${CARD_GAP}px`)
+  const gridStyle = computed(() : string =>
+    `justify-content:${remainingCount.value > 0 && remainingCount.value < gridColumns.value ? 'center' : 'flex-start'}`)
+  const showStatus = computed(() : boolean => isPermissionError.value || lastError.value != null || joining.value ||
+    reconnecting.value || (joined.value && remoteUids.value.length == 0) || hiddenRemoteCount.value > 0 ||
+    (canJoin.value && (!autoJoinValue.value || lastError.value != null)))
+
+  function tileStyle(uid : number) : string {
+    if (expandedUid.value == uid) {
+      return `position:absolute;left:0;top:0;z-index:2;width:${featuredWidth.value}px;height:${featuredHeight.value}px;border-radius:14px;background-color:${color(props.theme?.cardBackgroundColor, '#1b1e25')}`
+    }
+    return cardStyle.value
+  }
+  function tileVideoStyle(uid : number) : string {
+    return expandedUid.value == uid ? featuredVideoStyle.value : videoStyle.value
+  }
+  function placeholderTileStyle(uid : number) : string {
+    return `${tileVideoStyle(uid)};${placeholderStyle.value}`
+  }
+
+  function fieldNumber(data : UTSJSONObject, key : string) : number {
+    const value = data[key]
+    if (value == null) return 0
+    const parsed = parseInt(value.toString())
+    return isNaN(parsed) ? 0 : parsed
+  }
+  function fieldString(data : UTSJSONObject, key : string) : string {
+    const value = data[key]
+    return value == null ? '' : value.toString()
+  }
+  function addUid(source : number[], uid : number, assign : (next : number[]) => void) : void {
+    if (uid <= 0 || source.indexOf(uid) >= 0) return
+    const next = source.slice(0)
+    next.push(uid)
+    assign(next)
+  }
+  function removeUid(source : number[], uid : number, assign : (next : number[]) => void) : void {
+    assign(source.filter((item : number) => item != uid))
+  }
+  function getVideoRef(name : string) : ComponentPublicInstance | null {
+    if (instance == null) return null
+    const value = instance.refs[name]
+    if (value == null) return null
+    if (Array.isArray(value)) {
+      const values = value as any[]
+      return values.length > 0 ? values[0] as ComponentPublicInstance : null
+    }
+    return value as ComponentPublicInstance
+  }
+  function nativeResult(value : any) : number | null {
+    if (value == null) return null
+    const result = parseInt(value.toString())
+    return isNaN(result) ? null : result
+  }
+  function clearVideoBindRetry() : void {
+    if (videoBindRetryTimer >= 0) clearTimeout(videoBindRetryTimer)
+    videoBindRetryTimer = -1
+  }
+  function unbindVideoWindow(name : string) : void {
+    const view = boundViews.get(name)
+    const uid = boundUids.get(name) ?? 0
+    boundViews.delete(name)
+    boundUids.delete(name)
+    if (view == null) return
+    const result = nativeResult(view.$callMethod('unbindVideo'))
+    store.logVideoViewApi('unbindVideo', name, uid, result)
+  }
+  function bindVideoWindow(target : BindTarget) : void {
+    const result = nativeResult(target.view.$callMethod('bindVideo', target.uid))
+    store.logVideoViewApi('bindVideo', target.ref, target.uid, result)
+    boundViews.set(target.ref, target.view)
+    boundUids.set(target.ref, target.uid)
+  }
+  function desiredVideoWindows() : VideoWindow[] {
+    if (!isVideo.value || !joined.value || !store.session.engineReady) return []
+    const windows = [{ ref: 'localGridVideo', uid: 0 } as VideoWindow]
+    displayRemoteUids.value.forEach((uid : number) => windows.push({ ref: `remoteVideo${uid}`, uid } as VideoWindow))
+    return windows
+  }
+  function syncVideoWindows(force : boolean = false, attempt : number = 0) : void {
+    clearVideoBindRetry()
+    if (store.disposed.value || !isVideo.value || !store.session.engineReady) return
+    nextTick(() => {
+      if (store.disposed.value || !store.session.engineReady) return
+      const desired = desiredVideoWindows()
+      const desiredUids = new Map<string, number>()
+      desired.forEach((item : VideoWindow) => desiredUids.set(item.ref, item.uid))
+      const toUnbind = [] as string[]
+      boundViews.forEach((view : ComponentPublicInstance, name : string) => {
+        const targetUid = desiredUids.get(name)
+        const currentView = getVideoRef(name)
+        if (targetUid == null || force || currentView == null || currentView !== view || boundUids.get(name) != targetUid) {
+          toUnbind.push(name)
+        }
+      })
+      // 主窗/网格交换或强制恢复时，必须先统一解绑再统一绑定。
+      toUnbind.forEach((name : string) => unbindVideoWindow(name))
+      const toBind = [] as BindTarget[]
+      let pending = false
+      desired.forEach((item : VideoWindow) => {
+        if (boundViews.has(item.ref)) return
+        const view = getVideoRef(item.ref)
+        if (view == null) {
+          pending = true
+          return
+        }
+        toBind.push({ ref: item.ref, uid: item.uid, view } as BindTarget)
+      })
+      toBind.forEach((target : BindTarget) => bindVideoWindow(target))
+      if (pending && attempt < VIDEO_BIND_MAX_ATTEMPTS) {
+        videoBindRetryTimer = setTimeout(() => {
+          videoBindRetryTimer = -1
+          syncVideoWindows(force, attempt + 1)
+        }, VIDEO_BIND_RETRY_DELAY_MS)
+      }
+    })
+  }
+  function unbindAllVideos() : void {
+    clearVideoBindRetry()
+    const names = [] as string[]
+    boundViews.forEach((view : ComponentPublicInstance, name : string) => names.push(name))
+    names.forEach((name : string) => unbindVideoWindow(name))
+  }
+
+  function isRemoteAudioMuted(uid : number) : boolean {
+    return remoteAudioMutedUids.value.indexOf(uid) >= 0
+  }
+  function remoteProfile(uid : number) : UTSJSONObject | null {
+    const profiles = props.remoteProfiles
+    if (profiles == null) return null
+    const profile = profiles[String(uid)]
+    return profile == null ? null : profile as UTSJSONObject
+  }
+  function remoteDisplayName(uid : number) : string {
+    const profile = remoteProfile(uid)
+    if (profile == null) return String(uid)
+    const nickname = fieldString(profile, 'nickname')
+    if (nickname.length > 0) return nickname
+    const userId = fieldString(profile, 'userId')
+    return userId.length > 0 ? userId : String(uid)
+  }
+  function remoteInitial(uid : number) : string {
+    const name = remoteDisplayName(uid)
+    return name.length > 0 ? name.substring(0, 1) : '?'
+  }
+  function remoteAvatarURL(uid : number) : string {
+    if (remoteAvatarFailed.value.indexOf(String(uid)) >= 0) return ''
+    const profile = remoteProfile(uid)
+    return profile == null ? '' : fieldString(profile, 'avatarURL')
+  }
+  function markRemoteAvatarFailed(uid : number) : void {
+    const key = String(uid)
+    if (remoteAvatarFailed.value.indexOf(key) < 0) remoteAvatarFailed.value = remoteAvatarFailed.value.concat([key])
+  }
+  function pendingAvatarURL(participant : PendingParticipant) : string {
+    if (pendingAvatarFailed.value.indexOf(participant.userId) >= 0) return ''
+    return participant.avatarURL ?? ''
+  }
+  function markPendingAvatarFailed(userId : string) : void {
+    if (pendingAvatarFailed.value.indexOf(userId) < 0) pendingAvatarFailed.value = pendingAvatarFailed.value.concat([userId])
+  }
+  function pendingInitial(participant : PendingParticipant) : string {
+    const name = participant.nickname ?? participant.userId
+    return name.length > 0 ? name.substring(0, 1) : '?'
+  }
+  function pendingHint(participant : PendingParticipant) : string {
+    return participant.state == 'accepted' ? '正在加入' : '等待接听'
+  }
+  function handleGridTap(uid : number) : void {
+    if (uid > 0 && remoteUids.value.indexOf(uid) < 0) return
+    if (expandedUid.value == uid) {
+      expandedUid.value = -1
+      return
+    }
+    expandedUid.value = uid
+    if (uid > 0) emit('remote-user-click', { uid } as UTSJSONObject)
+    // 只改布局，不重建原生视图，也不重绑 UID。
+  }
+
+  function join() : Promise<UTSJSONObject | null> {
+    return store.join({
+      appId: props.appId.trim(),
+      channelName: props.channelName.trim(),
+      token: props.token ?? '',
+      uid: props.uid ?? 0,
+      publishAudio: true,
+      publishVideo: isVideo.value,
+      autoSubscribeAudio: true,
+      autoSubscribeVideo: isVideo.value,
+      videoEncoderWidth: props.videoEncoderWidth ?? 960,
+      videoEncoderHeight: props.videoEncoderHeight ?? 540,
+      videoEncoderFrameRate: props.videoEncoderFrameRate ?? 24,
+      videoOrientationMode: props.videoOrientationMode ?? 'adaptive',
+      initialAudioMuted: props.initialAudioMuted ?? false,
+      initialVideoMuted: isVideo.value && (props.initialVideoMuted ?? false),
+      permissionOptions: { audio: true, video: isVideo.value }
+    } as SessionJoinOptions)
+  }
+  function leave() : Promise<boolean> { return store.leave() }
+  function hangUp() : Promise<void> { return store.hangUp() }
+  function dispose() : Promise<void> { return store.dispose() }
+  function setAudioMuted(muted : boolean) : Promise<void> { return store.setAudioMuted(muted) }
+  function setVideoMuted(muted : boolean) : Promise<void> { return store.setVideoMuted(muted) }
+  function switchCamera() : Promise<void> { return store.switchCamera() }
+  function setSpeakerphoneEnabled(enabled : boolean) : Promise<void> { return store.setSpeakerphoneEnabled(enabled) }
+  function suspendPreview() : Promise<void> { return store.suspendPreview() }
+  function resumePreview() : Promise<void> { return store.resumePreview() }
+  function startJoin() : void { join().catch((error : Error) : void => {}) }
+  function endCall() : void { hangUp().catch((error : Error) : void => {}) }
+  function toggleAudio() : void { setAudioMuted(!audioMuted.value).catch((error : Error) => store.reportError(error)) }
+  function toggleVideo() : void { setVideoMuted(!videoMuted.value).catch((error : Error) => store.reportError(error)) }
+  function flipCamera() : void { switchCamera().catch((error : Error) => store.reportError(error)) }
+  function toggleSpeaker() : void { setSpeakerphoneEnabled(!speakerphoneEnabled.value).catch((error : Error) => store.reportError(error)) }
+  function onVideoBindError(data : UTSJSONObject) : void { store.reportVideoBindError(data) }
+
+  watch(() => props.maxRemoteUsers, () => {
+    if (expandedUid.value > 0 && displayRemoteUids.value.indexOf(expandedUid.value) < 0) expandedUid.value = -1
+    syncVideoWindows()
+  })
+  watch(() => props.remoteProfiles, () => {
+    remoteAvatarFailed.value = []
+  })
+  watch(() => props.pendingParticipants, () => {
+    pendingAvatarFailed.value = []
+  })
+
+  onMounted(() => {
+    if (autoJoinValue.value) join().catch((error : Error) : void => {})
+  })
+  onUnmounted(() => {
+    clearVideoBindRetry()
+    unbindAllVideos()
+    store.dispose().catch((error : Error) : void => {})
+  })
+
+  defineExpose({
+    join,
+    leave,
+    hangUp,
+    dispose,
+    setAudioMuted,
+    setVideoMuted,
+    switchCamera,
+    setSpeakerphoneEnabled,
+    suspendPreview,
+    resumePreview
+  })
+</script>
+
+<style>
+  .group-call { flex: 1; position: relative; background-color: #0b0b0f; }
+  .top-bar { padding-left: 16px; padding-right: 16px; flex-direction: row; align-items: center; justify-content: flex-end; }
+  .top-title { position: absolute; left: 80px; right: 80px; text-align: center; font-size: 15px; }
+  .member-badge { height: 22px; min-width: 30px; padding-left: 9px; padding-right: 9px; border-radius: 11px; background-color: rgba(20,22,28,0.92); border-width: 1px; border-color: rgba(255,255,255,0.55); align-items: center; justify-content: center; }
+  .member-badge-text { color: #ffffff; font-size: 12px; }
+  .group-status { position: absolute; left: 16px; right: 16px; z-index: 5; align-items: center; }
+  .group-status-text, .group-error, .group-hidden { text-align: center; font-size: 14px; line-height: 22px; }
+  .group-hidden { margin-top: 4px; font-size: 12px; }
+  .group-join { margin-top: 10px; padding: 10px 22px; border-radius: 20px; }
+  .group-control-text { font-size: 14px; }
+  .grid-scroll { flex: 1; }
+  .stage { position: relative; width: 100%; }
+  .remote-grid { position: relative; padding: 12px; flex-direction: row; flex-wrap: wrap; }
+  .remote-card { position: relative; margin-right: 8px; margin-bottom: 8px; border-radius: 12px; overflow: hidden; background-color: #1b1e25; }
+  .tap-layer { position: absolute; left: 0; top: 0; z-index: 1; }
+  .card-placeholder { position: absolute; left: 0; top: 0; z-index: 2; align-items: center; justify-content: center; }
+  .card-avatar, .pending-avatar { width: 48px; height: 48px; border-radius: 24px; align-items: center; justify-content: center; overflow: hidden; }
+  .card-avatar-text, .pending-avatar-text { color: #ffffff; font-size: 20px; }
+  .card-avatar-image, .pending-avatar-image { width: 48px; height: 48px; }
+  .placeholder-label { margin-top: 8px; font-size: 12px; }
+  .card-label { position: absolute; left: 8px; bottom: 7px; z-index: 3; max-width: 88%; font-size: 12px; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
+  .card-mute { position: absolute; right: 7px; top: 7px; z-index: 3; width: 24px; height: 24px; border-radius: 12px; align-items: center; justify-content: center; background-color: rgba(0,0,0,0.55); }
+  .group-controls { position: relative; z-index: 6; padding-top: 10px; }
+  .control-row, .action-row { flex-direction: row; align-items: center; justify-content: center; }
+  .control-row { margin-bottom: 18px; }
+  .control-item { align-items: center; justify-content: center; }
+  .control-button, .hangup-button { width: 58px; height: 58px; border-radius: 29px; align-items: center; justify-content: center; }
+  .hangup-button { width: 66px; height: 66px; border-radius: 33px; }
+  .control-label, .hangup-label { margin-top: 8px; font-size: 13px; }
+  .control-state { margin-top: 2px; font-size: 11px; }
+</style>

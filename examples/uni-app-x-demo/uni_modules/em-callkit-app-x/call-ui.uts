@@ -1,0 +1,549 @@
+import { ref, Ref } from 'vue'
+import {
+  RtcCallSession,
+  SessionJoinOptions
+} from '@/uni_modules/em-agora-rtc-uts-x/rtc-call-session'
+import {
+  CALL_STATE,
+  RTC_CONNECTION_STATE,
+  RTC_ERROR_CATEGORY,
+  RTC_EVENT,
+  RtcError,
+  createNativeError,
+  rtcLogger
+} from '@/uni_modules/em-agora-rtc-uts-x/rtc-facade'
+
+/**
+ * 默认通话 UI 的展示状态。
+ *
+ * 展示状态由 RtcCallSession 的状态事件派生，组件不维护第二套连接状态机。
+ */
+export const CALL_UI_STATE = {
+  IDLE: 'idle',
+  REQUESTING_PERMISSION: 'requesting-permission',
+  INITIALIZING: 'initializing',
+  JOINING: 'joining',
+  JOINED: 'joined',
+  LEAVING: 'leaving',
+  FAILED: 'failed',
+  DISPOSED: 'disposed'
+}
+
+/** 一对一/一对多皮肤可选实现的展示钩子。 */
+export type CallUiHooks = {
+  onCallJoined?: (data : UTSJSONObject) => void
+  onCallLeft?: (data : UTSJSONObject) => void
+  onRemoteUserJoined?: (data : UTSJSONObject) => void
+  onRemoteUserOffline?: (data : UTSJSONObject) => void
+  onRemoteVideoState?: (data : UTSJSONObject) => void
+  onRemoteAudioState?: (data : UTSJSONObject) => void
+  onVideoSizeChanged?: (data : UTSJSONObject) => void
+  onConnectionStateChanged?: (data : UTSJSONObject) => void
+  onConnectionFailure?: (error : RtcError) => void
+  onLocalVideoChanged?: (muted : boolean) => void
+  beforeLocalVideoDisabled?: () => void
+  onPreviewResumed?: () => void
+  beforeCallDispose?: () => void
+}
+
+/** 组件向宿主转发事件的统一出口。 */
+export type CallUiEmit = (event : string, data ?: any) => void
+
+/** 组件销毁/取消属于正常控制流，统一返回已完成的 Promise。 */
+function resolvedVoid() : Promise<void> {
+  return new Promise<void>((resolve, reject) => resolve())
+}
+
+function rejected<T>(error : Error) : Promise<T> {
+  return new Promise<T>((resolve, reject) => reject(error))
+}
+
+function toRtcError(error : Error) : RtcError {
+  if (error instanceof RtcError) return error as RtcError
+  return new RtcError(error.message, {
+    category: RTC_ERROR_CATEGORY.NATIVE,
+    cause: error,
+    userMessage: '音视频操作失败，请稍后重试'
+  })
+}
+
+function sessionToUiState(state : string) : string {
+  if (state == CALL_STATE.IDLE) return CALL_UI_STATE.IDLE
+  if (state == CALL_STATE.REQUESTING_PERMISSION) return CALL_UI_STATE.REQUESTING_PERMISSION
+  if (state == CALL_STATE.INITIALIZING) return CALL_UI_STATE.INITIALIZING
+  if (state == CALL_STATE.READY) return CALL_UI_STATE.IDLE
+  if (state == CALL_STATE.JOINING) return CALL_UI_STATE.JOINING
+  if (state == CALL_STATE.JOINED) return CALL_UI_STATE.JOINED
+  if (state == CALL_STATE.LEAVING) return CALL_UI_STATE.LEAVING
+  if (state == CALL_STATE.FAILED) return CALL_UI_STATE.FAILED
+  if (state == CALL_STATE.DISPOSED) return CALL_UI_STATE.DISPOSED
+  return ''
+}
+
+function uiStateStatusText(state : string) : string {
+  if (state == CALL_UI_STATE.IDLE) return '准备通话'
+  if (state == CALL_UI_STATE.REQUESTING_PERMISSION) return '正在申请音视频权限'
+  if (state == CALL_UI_STATE.INITIALIZING) return '正在初始化 RTC'
+  if (state == CALL_UI_STATE.JOINING) return '正在加入频道'
+  if (state == CALL_UI_STATE.JOINED) return '已加入频道'
+  if (state == CALL_UI_STATE.LEAVING) return '正在退出频道'
+  return ''
+}
+
+function readNumber(data : UTSJSONObject, key : string) : number {
+  const value = data[key]
+  if (value == null) return 0
+  const parsed = parseInt(value.toString())
+  return isNaN(parsed) ? 0 : parsed
+}
+
+function readString(data : UTSJSONObject, key : string) : string {
+  const value = data[key]
+  return value == null ? '' : value.toString()
+}
+
+/**
+ * 默认通话 UI 的共享行为层。
+ *
+ * 只维护展示状态并代理 RtcCallSession；一对一/一对多组件只处理自己的远端用户展示
+ * 与 agora-video-view 绑定。业务路由、Token 获取和权限设置弹窗仍由宿主负责。
+ */
+export class CallUiStore {
+  session : RtcCallSession = new RtcCallSession()
+  hooks : CallUiHooks = {} as CallUiHooks
+
+  callState : Ref<string> = ref(CALL_UI_STATE.IDLE)
+  busy : Ref<boolean> = ref(false)
+  disposed : Ref<boolean> = ref(false)
+  localUid : Ref<number> = ref(0)
+  joinedUid : Ref<number> = ref(0)
+  audioMuted : Ref<boolean> = ref(false)
+  videoMuted : Ref<boolean> = ref(false)
+  speakerphoneEnabled : Ref<boolean> = ref(false)
+  previewSuspended : Ref<boolean> = ref(false)
+  reconnecting : Ref<boolean> = ref(false)
+  statusText : Ref<string> = ref('准备通话')
+  lastError : Ref<RtcError | null> = ref<RtcError | null>(null)
+  windowWidth : Ref<number> = ref(375)
+  windowHeight : Ref<number> = ref(667)
+  safeAreaTop : Ref<number> = ref(0)
+  safeAreaBottom : Ref<number> = ref(0)
+
+  private emitEvent : CallUiEmit = (event : string, data ?: any) : void => {}
+  private videoEnabled : boolean = true
+
+  constructor(hooks : CallUiHooks, emit : CallUiEmit, mediaType : string = 'video') {
+    this.hooks = hooks
+    this.emitEvent = emit
+    this.videoEnabled = mediaType != 'audio'
+    this.speakerphoneEnabled.value = this.videoEnabled
+    this.updateWindowMetrics()
+    this.registerSessionEvents()
+  }
+
+  get isVideo() : boolean {
+    return this.videoEnabled
+  }
+
+  get joined() : boolean {
+    return this.callState.value == CALL_UI_STATE.JOINED
+  }
+
+  get joining() : boolean {
+    const state = this.callState.value
+    return state == CALL_UI_STATE.JOINING ||
+      state == CALL_UI_STATE.REQUESTING_PERMISSION ||
+      state == CALL_UI_STATE.INITIALIZING
+  }
+
+  get canJoin() : boolean {
+    if (this.busy.value || this.disposed.value) return false
+    const state = this.callState.value
+    if (state == CALL_UI_STATE.JOINED || state == CALL_UI_STATE.JOINING) return false
+    if (state == CALL_UI_STATE.REQUESTING_PERMISSION || state == CALL_UI_STATE.INITIALIZING) return false
+    if (state == CALL_UI_STATE.LEAVING || state == CALL_UI_STATE.DISPOSED) return false
+    return true
+  }
+
+  /** uni-app x 未提供窗口尺寸变化监听，只在创建时读取一次系统信息。 */
+  private updateWindowMetrics() : void {
+    try {
+      const info = uni.getSystemInfoSync()
+      if (info.windowWidth > 0) this.windowWidth.value = info.windowWidth
+      if (info.windowHeight > 0) this.windowHeight.value = info.windowHeight
+      const insets = info.safeAreaInsets
+      this.safeAreaTop.value = insets.top
+      this.safeAreaBottom.value = insets.bottom
+    } catch (error) {
+      // 系统信息读取失败时保留默认尺寸，不阻断通话流程。
+      rtcLogger.warn('WINDOW METRICS ERROR')
+    }
+  }
+
+  private registerSessionEvents() : void {
+    this.session.onStateChange((state : string, previous : string) => {
+      this.handleSessionState(state, previous)
+    })
+    this.session.on(RTC_EVENT.ENGINE_INITIALIZED, (data : UTSJSONObject, event : string) => {
+      this.emitEvent('ready', {} as UTSJSONObject)
+    })
+    this.session.on(RTC_EVENT.JOIN_CHANNEL_SUCCESS, (data : UTSJSONObject, event : string) => {
+      const uid = readNumber(data, 'uid')
+      this.localUid.value = uid
+      this.joinedUid.value = uid
+      this.statusText.value = '已加入频道'
+      this.updateCallState(CALL_UI_STATE.JOINED, CALL_STATE.JOINED)
+      this.emitEvent('joined', data)
+      if (this.hooks.onCallJoined != null) this.hooks.onCallJoined!(data)
+    })
+    this.session.on(RTC_EVENT.LEAVE_CHANNEL, (data : UTSJSONObject, event : string) => {
+      this.localUid.value = 0
+      if (this.hooks.onCallLeft != null) this.hooks.onCallLeft!(data)
+      this.emitEvent('left', data)
+    })
+    this.session.on(RTC_EVENT.USER_JOINED, (data : UTSJSONObject, event : string) => {
+      if (this.hooks.onRemoteUserJoined != null) this.hooks.onRemoteUserJoined!(data)
+      this.emitEvent('user-joined', data)
+    })
+    this.session.on(RTC_EVENT.USER_OFFLINE, (data : UTSJSONObject, event : string) => {
+      if (this.hooks.onRemoteUserOffline != null) this.hooks.onRemoteUserOffline!(data)
+      this.emitEvent('user-offline', data)
+    })
+    this.session.on(RTC_EVENT.REMOTE_VIDEO_STATE_CHANGED, (data : UTSJSONObject, event : string) => {
+      if (this.hooks.onRemoteVideoState != null) this.hooks.onRemoteVideoState!(data)
+      this.emitEvent('remote-video-state-changed', data)
+    })
+    this.session.on(RTC_EVENT.REMOTE_AUDIO_STATE_CHANGED, (data : UTSJSONObject, event : string) => {
+      if (this.hooks.onRemoteAudioState != null) this.hooks.onRemoteAudioState!(data)
+      this.emitEvent('remote-audio-state-changed', data)
+    })
+    this.session.on(RTC_EVENT.VIDEO_SIZE_CHANGED, (data : UTSJSONObject, event : string) => {
+      if (this.hooks.onVideoSizeChanged != null) this.hooks.onVideoSizeChanged!(data)
+    })
+    this.session.on(RTC_EVENT.CONNECTION_STATE_CHANGED, (data : UTSJSONObject, event : string) => {
+      this.handleConnectionStateChanged(data)
+    })
+    this.session.on(RTC_EVENT.JOIN_CHANNEL_TIMEOUT, (data : UTSJSONObject, event : string) => {
+      this.handleJoinTimeout(data)
+    })
+    this.session.on(RTC_EVENT.ERROR, (data : UTSJSONObject, event : string) => {
+      // 入房阶段的鉴权错误由 join() 统一 reject，避免重复上报。
+      if (this.joining) return
+      const code = readNumber(data, 'code')
+      this.reportError(createNativeError(code, 'rtcEvent'))
+    })
+  }
+
+  /** Session 状态是唯一真源，这里只做映射与文案。 */
+  private handleSessionState(state : string, previous : string) : void {
+    if (this.disposed.value) return
+    const uiState = sessionToUiState(state)
+    if (uiState.length == 0) return
+    if (uiState == CALL_UI_STATE.FAILED) {
+      this.updateCallState(uiState, state)
+      return
+    }
+    let text = uiStateStatusText(uiState)
+    if (state == CALL_STATE.READY && previous == CALL_STATE.LEAVING) text = '已退出频道'
+    if (text.length > 0 && !this.reconnecting.value) this.statusText.value = text
+    this.updateCallState(uiState, state)
+  }
+
+  private updateCallState(state : string, sessionState : string) : void {
+    if (this.callState.value == state) return
+    this.callState.value = state
+    this.emitEvent('state-change', {
+      state: state,
+      sessionState: sessionState
+    } as UTSJSONObject)
+  }
+
+  /** 销毁取消属于正常控制流，不产生误导性的 error 事件。 */
+  reportError(error : Error) : void {
+    if (this.disposed.value) return
+    const normalized = toRtcError(error)
+    if (normalized.category == RTC_ERROR_CATEGORY.CANCELLED) return
+    rtcLogger.error('UI ERROR', {
+      category: normalized.category,
+      code: normalized.code,
+      operation: normalized.operation,
+      message: normalized.message
+    } as UTSJSONObject)
+    this.lastError.value = normalized
+    this.statusText.value = normalized.userMessage.length > 0 ? normalized.userMessage : normalized.message
+    this.emitEvent('error', normalized)
+  }
+
+  /**
+   * 自动/手动入房共用入口。busy 与 callState 防止重复点击创建并行入房。
+   * 媒体与订阅选项由调用方按 mediaType 派生，避免语音场景误申请摄像头权限。
+   */
+  join(options : SessionJoinOptions) : Promise<UTSJSONObject | null> {
+    if (!this.canJoin) {
+      const error = new RtcError('当前状态不允许加入通话，请先结束当前通话', {
+        category: RTC_ERROR_CATEGORY.STATE,
+        operation: 'joinChannel'
+      })
+      this.reportError(error)
+      return rejected<UTSJSONObject | null>(error)
+    }
+    const appId = options.appId.trim()
+    const channelName = options.channelName.trim()
+    if (appId.length == 0 || channelName.length == 0) {
+      const error = new RtcError('appId 和 channelName 不能为空', {
+        category: RTC_ERROR_CATEGORY.PARAMETER,
+        operation: 'joinChannel'
+      })
+      this.reportError(error)
+      return rejected<UTSJSONObject | null>(error)
+    }
+    this.videoEnabled = options.publishVideo ?? this.videoEnabled
+    this.audioMuted.value = options.initialAudioMuted ?? false
+    this.videoMuted.value = this.videoEnabled && (options.initialVideoMuted ?? false)
+    this.busy.value = true
+    this.lastError.value = null
+    this.reconnecting.value = false
+    this.statusText.value = '正在加入频道'
+    this.emitEvent('joining', {} as UTSJSONObject)
+    options.appId = appId
+    options.channelName = channelName
+    return this.session.join(options).then((result : UTSJSONObject) : UTSJSONObject | null => {
+      this.busy.value = false
+      return result
+    }, (error : Error) : UTSJSONObject | null => {
+      this.busy.value = false
+      const normalized = toRtcError(error)
+      if (normalized.category == RTC_ERROR_CATEGORY.CANCELLED) {
+        if (!this.disposed.value) this.updateCallState(CALL_UI_STATE.IDLE, this.session.state)
+      } else {
+        this.updateCallState(CALL_UI_STATE.FAILED, this.session.state)
+        this.reportError(normalized)
+      }
+      throw normalized
+    })
+  }
+
+  /**
+   * 离开频道并返回是否真正执行了离开流程。
+   *
+   * 权限申请/初始化阶段点结束时，先作废当前流程再尝试离开，避免“点了结束但稍后仍入房”。
+   */
+  leave() : Promise<boolean> {
+    if (this.disposed.value) return resolvedVoid().then(() : boolean => false)
+    const state = this.callState.value
+    if (state == CALL_UI_STATE.IDLE || state == CALL_UI_STATE.LEAVING) {
+      return resolvedVoid().then(() : boolean => false)
+    }
+    this.busy.value = true
+    this.previewSuspended.value = false
+    this.session.cancelPendingOperations()
+    if (!this.session.engineReady) {
+      this.busy.value = false
+      if (!this.disposed.value) this.updateCallState(CALL_UI_STATE.IDLE, this.session.state)
+      return resolvedVoid().then(() : boolean => true)
+    }
+    return this.session.leave().then(() : boolean => {
+      this.busy.value = false
+      if (!this.disposed.value) {
+        this.reconnecting.value = false
+        this.updateCallState(CALL_UI_STATE.IDLE, this.session.state)
+      }
+      return true
+    }, (error : Error) : boolean => {
+      this.busy.value = false
+      this.reportError(error)
+      if (!this.disposed.value) {
+        this.updateCallState(this.session.joined ? CALL_UI_STATE.JOINED : CALL_UI_STATE.IDLE, this.session.state)
+      }
+      throw toRtcError(error)
+    })
+  }
+
+  /** 只有确认结束（或本来就不在通话中）才发 hangup，避免宿主被误导。 */
+  hangUp() : Promise<void> {
+    if (this.disposed.value) return resolvedVoid()
+    const uid = this.joinedUid.value > 0 ? this.joinedUid.value : this.localUid.value
+    return this.leave().then(() : void => {
+      if (this.disposed.value) return
+      this.emitEvent('hangup', {
+        uid: uid
+      } as UTSJSONObject)
+    })
+  }
+
+  dispose() : Promise<void> {
+    if (this.disposed.value) return resolvedVoid()
+    this.disposed.value = true
+    this.previewSuspended.value = false
+    this.reconnecting.value = false
+    if (this.hooks.beforeCallDispose != null) this.hooks.beforeCallDispose!()
+    return this.session.dispose().then(() : void => {
+      this.callState.value = CALL_UI_STATE.DISPOSED
+    }, (error : Error) : void => {
+      rtcLogger.warn('SESSION DISPOSE ERROR', {
+        message: error.message
+      } as UTSJSONObject)
+      this.callState.value = CALL_UI_STATE.DISPOSED
+    })
+  }
+
+  setAudioMuted(muted : boolean) : Promise<void> {
+    if (this.disposed.value || !this.session.engineReady) return resolvedVoid()
+    const nextMuted = muted
+    return this.session.muteLocalAudio(nextMuted).then(() : void => {
+      if (this.disposed.value) return
+      this.audioMuted.value = nextMuted
+      this.emitEvent('audio-changed', {
+        muted: nextMuted
+      } as UTSJSONObject)
+    })
+  }
+
+  /**
+   * 关闭视频时不卸载原生视图、也不解绑 Canvas，占位层覆盖最后一帧；
+   * 恢复时重新开始预览，由皮肤负责强制重绑本地窗口。
+   */
+  setVideoMuted(muted : boolean) : Promise<void> {
+    if (!this.videoEnabled || this.disposed.value || !this.session.engineReady) return resolvedVoid()
+    const nextMuted = muted
+    if (nextMuted && this.hooks.beforeLocalVideoDisabled != null) this.hooks.beforeLocalVideoDisabled!()
+    return this.session.enableLocalVideo(!nextMuted).then(() : Promise<void> => {
+      if (this.disposed.value) return resolvedVoid()
+      if (nextMuted) return resolvedVoid()
+      return this.session.startPreview().then(() : void => {}, (previewError : Error) : Promise<void> => {
+        if (this.disposed.value) return rejected<void>(previewError)
+        // 预览失败时关闭刚恢复的采集，避免 UI 显示关闭而摄像头仍工作。
+        return this.session.enableLocalVideo(false).then(() : Promise<void> => {
+          throw toRtcError(previewError)
+        }, () : Promise<void> => {
+          throw toRtcError(previewError)
+        })
+      })
+    }).then(() : void => {
+      if (this.disposed.value) return
+      this.videoMuted.value = nextMuted
+      this.emitEvent('video-changed', {
+        muted: nextMuted
+      } as UTSJSONObject)
+      if (this.hooks.onLocalVideoChanged != null) this.hooks.onLocalVideoChanged!(nextMuted)
+    }, (error : Error) : void => {
+      if (!this.disposed.value && nextMuted && this.hooks.onLocalVideoChanged != null) {
+        this.hooks.onLocalVideoChanged!(this.videoMuted.value)
+      }
+      throw toRtcError(error)
+    })
+  }
+
+  switchCamera() : Promise<void> {
+    if (!this.videoEnabled || this.videoMuted.value || !this.joined || this.disposed.value) return resolvedVoid()
+    return this.session.switchCamera().then(() : void => {
+      if (this.disposed.value) return
+      this.emitEvent('camera-changed', {} as UTSJSONObject)
+    })
+  }
+
+  /** 原生路由设置成功后才更新 UI；外部耳机连接时系统可能覆盖该偏好。 */
+  setSpeakerphoneEnabled(enabled : boolean) : Promise<void> {
+    if (this.disposed.value || !this.session.engineReady) return resolvedVoid()
+    const nextEnabled = enabled
+    return this.session.setSpeakerphoneEnabled(nextEnabled).then(() : void => {
+      if (this.disposed.value) return
+      this.speakerphoneEnabled.value = nextEnabled
+      this.emitEvent('speaker-changed', {
+        enabled: nextEnabled
+      } as UTSJSONObject)
+    })
+  }
+
+  suspendPreview() : Promise<void> {
+    if (!this.videoEnabled || this.videoMuted.value || this.disposed.value || !this.session.engineReady) {
+      return resolvedVoid()
+    }
+    this.previewSuspended.value = true
+    return this.session.stopPreview().then(() : void => {}, (error : Error) : void => {
+      this.previewSuspended.value = false
+      throw toRtcError(error)
+    })
+  }
+
+  /**
+   * 恢复预览后由皮肤重新绑定原生视图：Android 退后台会销毁 Surface，
+   * 仅 startPreview 不一定能把画面接回旧 Canvas。
+   */
+  resumePreview() : Promise<void> {
+    if (!this.previewSuspended.value || this.disposed.value || !this.session.engineReady) return resolvedVoid()
+    if (this.videoMuted.value) {
+      this.previewSuspended.value = false
+      return resolvedVoid()
+    }
+    // 只有原生恢复成功后才清除标志，失败时允许业务方再次重试。
+    return this.session.startPreview().then(() : void => {
+      this.previewSuspended.value = false
+      if (this.hooks.onPreviewResumed != null) this.hooks.onPreviewResumed!()
+    })
+  }
+
+  private handleConnectionStateChanged(data : UTSJSONObject) : void {
+    const state = readNumber(data, 'state')
+    const reason = readNumber(data, 'reason')
+    if (state == RTC_CONNECTION_STATE.RECONNECTING) {
+      this.reconnecting.value = true
+      this.statusText.value = '网络不稳定，正在重连…'
+    } else if (state == RTC_CONNECTION_STATE.CONNECTED) {
+      if (this.reconnecting.value) {
+        this.reconnecting.value = false
+        this.statusText.value = '连接已恢复'
+      }
+    } else if (state == RTC_CONNECTION_STATE.DISCONNECTED || state == RTC_CONNECTION_STATE.FAILED) {
+      this.reconnecting.value = false
+    }
+    if (state == RTC_CONNECTION_STATE.FAILED) this.handleConnectionFailure(data)
+    this.emitEvent('connection-changed', {
+      state: state,
+      reason: reason
+    } as UTSJSONObject)
+  }
+
+  /** 入房中的失败由 join() 统一 reject，避免同一错误上报两次。 */
+  private handleConnectionFailure(data : UTSJSONObject) : void {
+    if (this.joining) return
+    const error = this.session.handleConnectionFailure(data)
+    this.reportError(error)
+    if (this.hooks.onConnectionFailure != null) this.hooks.onConnectionFailure!(error)
+  }
+
+  private handleJoinTimeout(data : UTSJSONObject) : void {
+    if (this.joining) return
+    const error = new RtcError('加入频道超时，请检查网络或 Token', {
+      category: RTC_ERROR_CATEGORY.TIMEOUT,
+      operation: 'joinChannel',
+      code: readNumber(data, 'timeout'),
+      userMessage: '加入频道超时，请检查网络或 Token 后重试'
+    })
+    this.updateCallState(CALL_UI_STATE.FAILED, CALL_STATE.FAILED)
+    this.reportError(error)
+  }
+
+  /** 原生布局后的延迟绑定失败也进入统一错误分类和 UI 错误状态。 */
+  reportVideoBindError(data : UTSJSONObject) : void {
+    let payload = data
+    const detail = data['detail']
+    if (detail != null) payload = detail as UTSJSONObject
+    const code = readNumber(payload, 'code')
+    const operation = readString(payload, 'operation') == 'unbindVideo' ? 'unbindVideo' : 'bindVideo'
+    this.reportError(createNativeError(code == 0 ? -1 : code, operation))
+  }
+
+  /** 原生视图方法不走 Engine Facade，在 UI 边界补充可检索调用日志。 */
+  logVideoViewApi(operation : string, ref : string, uid : number, result : number | null) : void {
+    const details = {
+      ref: ref,
+      uid: uid,
+      result: result
+    } as UTSJSONObject
+    // iOS 桥接可能已执行但不回传返回值；真实错误由 bind-error 事件报告。
+    if (result == null) rtcLogger.debug(`API ${operation} SUBMITTED`, details)
+    else if (result == 0) rtcLogger.debug(`API ${operation} SUCCESS`, details)
+    else rtcLogger.error(`API ${operation} ERROR`, details)
+  }
+}

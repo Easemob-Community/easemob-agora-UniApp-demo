@@ -18,7 +18,7 @@ const preservedNativeExtras = {
 // 每个 demo 只引入自己需要的插件。
 const examplePackages = [
   { example: 'uni-app-demo', packages: ['em-agora-rtc-uts', 'em-callkit-app'] },
-  { example: 'uni-app-x-demo', packages: ['em-agora-rtc-uts-x'] }
+  { example: 'uni-app-x-demo', packages: ['em-agora-rtc-uts-x', 'em-callkit-app-x'] }
 ]
 
 const problems = []

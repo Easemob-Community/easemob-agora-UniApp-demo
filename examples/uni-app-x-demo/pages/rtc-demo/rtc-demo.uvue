@@ -6,6 +6,9 @@
     </view>
 
     <view class="card">
+      <view class="row">
+        <button class="btn btn-primary" @click="openCallKitDemo">打开默认通话 UI Demo</button>
+      </view>
       <text class="label">App ID</text>
       <input class="input" v-model="appId" placeholder="声网项目 App ID" />
       <text class="label">频道名</text>
@@ -120,6 +123,10 @@
 
   function clearLogs() {
     logs.value = [] as string[]
+  }
+
+  function openCallKitDemo() : void {
+    uni.navigateTo({ url: '/pages/callkit-demo/callkit-demo' })
   }
 
   const statusText = computed(() : string => {

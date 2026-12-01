@@ -1,6 +1,6 @@
 # Easemob Agora UniApp
 
-环信声网（Agora）RTC 的 uni_modules 多包仓库，同时维护三套可独立发布的插件：传统 uni-app 版、uni-app x（含蒸汽 / Vapor 模式）版，以及一套默认通话 UI。仓库内附两个可直接运行的示例工程。
+环信声网（Agora）RTC 的 uni_modules 多包仓库，同时维护四套可独立发布的插件：传统 uni-app 与 uni-app x（含蒸汽 / Vapor 模式）的 RTC 插件，以及各自的一对一 / 一对多默认通话 UI。仓库内附两个可直接运行的示例工程。
 
 > **运行限制**：RTC 插件依赖 Android / iOS 原生 SDK，只能运行在 **App 自定义基座或正式 App** 中。标准基座、H5、小程序均无法运行。
 
@@ -9,16 +9,17 @@
 | 插件 ID | 当前版本 | 适用工程 | 主要能力 |
 | --- | --- | --- | --- |
 | `em-agora-rtc-uts` | 1.0.1 | 传统 uni-app（Vue 3 / nvue） | Promise JS Facade、`RtcCallSession` 无头控制器、nvue 原生视图、诊断日志、TS 声明 |
-| `em-agora-rtc-uts-x` | 1.0.0 | uni-app x 标准模式 / 蒸汽模式 | 回调式 UTS API、`.uvue` 原生视图组件、TS 声明；不含 JS Facade 与日志 |
+| `em-agora-rtc-uts-x` | 1.1.0 | uni-app x 标准模式 / 蒸汽模式 | 原生 UTS API、Promise UTS Facade、`RtcCallSession`、`.uvue` 原生视图、诊断日志、TS 声明 |
 | `em-callkit-app` | 0.2.0 | 传统 uni-app | 一对一 / 一对多默认通话 UI（Demo 内置子集），依赖 `em-agora-rtc-uts` |
+| `em-callkit-app-x` | 0.1.0 | uni-app x 标准模式 / 蒸汽模式 | 一对一 / 一对多 `.uvue` 默认通话 UI、铃音、计时、成员网格，依赖 `em-agora-rtc-uts-x` |
 
 **如何选择**
 
 - 传统 uni-app + nvue 项目：`em-agora-rtc-uts`，需要现成 UI 时再加 `em-callkit-app`。
-- uni-app x 项目（标准模式或蒸汽模式）：`em-agora-rtc-uts-x`。
-- 两个 RTC 插件功能重叠且入口不同，**不要同时安装**。
+- uni-app x 项目（标准模式或蒸汽模式）：`em-agora-rtc-uts-x`，需要现成 UI 时再加 `em-callkit-app-x`。
+- 两个 RTC 插件功能重叠且入口不同，**不要同时安装**；两个 UI 插件也只应安装与 RTC 包匹配的一套。
 
-完整 API、事件、权限与排障说明见插件手册：[em-agora-rtc-uts](packages/em-agora-rtc-uts/readme.md)、[em-agora-rtc-uts-x](packages/em-agora-rtc-uts-x/readme.md)、[em-callkit-app](packages/em-callkit-app/README.md)。
+完整 API、事件、权限与排障说明见插件手册：[em-agora-rtc-uts](packages/em-agora-rtc-uts/readme.md)、[em-agora-rtc-uts-x](packages/em-agora-rtc-uts-x/readme.md)、[em-callkit-app](packages/em-callkit-app/README.md)、[em-callkit-app-x](packages/em-callkit-app-x/README.md)。
 
 ## 目录结构
 
@@ -29,7 +30,8 @@
 │   │   └── utssdk/                # index.uts、interface.uts、app-android、app-ios
 │   ├── em-agora-rtc-uts/          # 传统 uni-app 插件源码（发布包）
 │   ├── em-agora-rtc-uts-x/        # uni-app x 插件源码（发布包）
-│   └── em-callkit-app/            # 默认通话 UI（发布包）
+│   ├── em-callkit-app/            # 传统 uni-app 默认通话 UI（发布包）
+│   └── em-callkit-app-x/          # uni-app x 默认通话 UI（发布包）
 ├── examples/
 │   ├── uni-app-demo/              # 传统 uni-app Demo，可直接用 HBuilderX 打开
 │   └── uni-app-x-demo/            # uni-app x Demo（manifest 已开启 vapor）
@@ -104,7 +106,8 @@ packages/agora-rtc-native/utssdk
 
 packages/em-agora-rtc-uts      ─┐
 packages/em-callkit-app        ─┼─► examples/uni-app-demo/uni_modules
-packages/em-agora-rtc-uts-x    ───► examples/uni-app-x-demo/uni_modules
+packages/em-agora-rtc-uts-x    ─┐
+packages/em-callkit-app-x      ─┼─► examples/uni-app-x-demo/uni_modules
 ```
 
 ### 常用命令
@@ -120,9 +123,9 @@ packages/em-agora-rtc-uts-x    ───► examples/uni-app-x-demo/uni_modules
 
 1. 原生实现（Android/iOS 桥、权限、渲染）：改 `packages/agora-rtc-native/utssdk`。
 2. 传统包 JS Facade、`RtcCallSession`、nvue 组件：改 `packages/em-agora-rtc-uts`。
-3. X 包 UTS API 声明与 `.uvue` 组件：改 `packages/em-agora-rtc-uts-x`。
-4. 通话 UI：改 `packages/em-callkit-app`。
-5. 执行 `npm run sync`，再用 HBuilderX 打开对应 Demo 验证。
+3. X 包 Promise UTS Facade、`RtcCallSession`、诊断日志、API 声明与 `.uvue` 组件：改 `packages/em-agora-rtc-uts-x`。
+4. 传统通话 UI：改 `packages/em-callkit-app`；X 通话 UI 与共享行为层：改 `packages/em-callkit-app-x`。
+5. 执行 `npm run sync`，再用 HBuilderX 打开对应 Demo 验证；X 包同时验证标准模式与 Vapor。
 6. 提交前执行 `npm run sync:check && npm test`。
 
 ## 发布
@@ -137,21 +140,23 @@ npm run release
 release/
 ├── em-agora-rtc-uts/        + em-agora-rtc-uts.zip
 ├── em-agora-rtc-uts-x/      + em-agora-rtc-uts-x.zip
-└── em-callkit-app/          + em-callkit-app.zip
+├── em-callkit-app/          + em-callkit-app.zip
+└── em-callkit-app-x/        + em-callkit-app-x.zip
 ```
 
 发布脚本会强制校验：
 
 - 每个包的版本号与自身 `changelog.md` 中的 `## <version>` 一致。
 - 产物不含 `.DS_Store`、空目录，且同步结果与 `packages/` 完全一致。
-- `em-agora-rtc-uts-x` 不含 JS Facade 与 `index.vue`，必须包含 `.uvue` 组件。
+- `em-agora-rtc-uts-x` 不含 JS Facade 与 `index.vue`，必须包含 `.uvue` 组件及全部 UTS Facade、Session、日志模块。
 - `em-agora-rtc-uts` 必须保留 JS Facade 与 nvue 组件，不包含 `.uvue` 组件。
+- `em-callkit-app-x` 必须包含共享 UTS 行为层、一对一/一对多 `.uvue` 组件及图标/铃音资源，不包含传统 JS mixin 或 nvue 组件。
 - `uni_modules.dependencies` 中的依赖都在发布列表内。
 
 约定：
 
-- 三个包各自独立版本号，互不绑定。
-- 建议发布顺序：`em-agora-rtc-uts` → `em-callkit-app`；`em-agora-rtc-uts-x` 可独立发布。
+- 四个包各自独立版本号，互不绑定。
+- 建议发布顺序：`em-agora-rtc-uts` → `em-callkit-app`；`em-agora-rtc-uts-x` → `em-callkit-app-x`。
 - Git tag 使用 `<插件 ID>@<version>`，例如 `em-agora-rtc-uts@1.0.1`。
 - `release/` 为本地构建产物，已被 gitignore。
 
@@ -176,7 +181,8 @@ release/
 
 - 传统 uni-app 插件：[packages/em-agora-rtc-uts/readme.md](packages/em-agora-rtc-uts/readme.md)
 - uni-app x 插件：[packages/em-agora-rtc-uts-x/readme.md](packages/em-agora-rtc-uts-x/readme.md)
-- 通话 UI：[packages/em-callkit-app/README.md](packages/em-callkit-app/README.md)
+- 传统通话 UI：[packages/em-callkit-app/README.md](packages/em-callkit-app/README.md)
+- uni-app x 通话 UI：[packages/em-callkit-app-x/README.md](packages/em-callkit-app-x/README.md)
 - 传统 Demo：[examples/uni-app-demo/README.md](examples/uni-app-demo/README.md)
 - uni-app x Demo：[examples/uni-app-x-demo/README.md](examples/uni-app-x-demo/README.md)
 

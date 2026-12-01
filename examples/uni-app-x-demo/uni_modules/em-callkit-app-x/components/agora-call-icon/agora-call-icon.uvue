@@ -1,0 +1,40 @@
+<template>
+  <image class="agora-call-icon" :src="iconSource" :style="iconStyle" mode="aspectFit" />
+</template>
+
+<script setup lang="uts">
+  const props = defineProps<{
+    name : string
+    size ?: number
+  }>()
+
+  const iconSource = computed(() : string => {
+    const root = '/uni_modules/em-callkit-app-x/static/icons/'
+    switch (props.name) {
+      case 'microphone-off': return `${root}microphone-off.png`
+      case 'video': return `${root}video.png`
+      case 'video-off': return `${root}video-off.png`
+      case 'camera-switch': return `${root}camera-switch.png`
+      case 'speaker': return `${root}speaker.png`
+      case 'earpiece': return `${root}earpiece.png`
+      case 'hangup': return `${root}hangup.png`
+      case 'collapse': return `${root}collapse.png`
+      case 'user-plus': return `${root}user-plus.png`
+      case 'user': return `${root}user.png`
+      default: return `${root}microphone.png`
+    }
+  })
+
+  const iconStyle = computed(() : string => {
+    const size = Math.max(12, props.size ?? 28)
+    const radius = props.name == 'user' ? `;border-radius:${size / 2}px` : ''
+    return `width:${size}px;height:${size}px${radius}`
+  })
+</script>
+
+<style>
+  .agora-call-icon {
+    width: 28px;
+    height: 28px;
+  }
+</style>

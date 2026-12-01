@@ -1,0 +1,1523 @@
+<template>
+  <view class="call" :style="rootStyle">
+    <!-- 视频舞台：原生视频视图常驻，关闭摄像头或远端 STOPPED 时只覆盖占位层。 -->
+    <view v-if="isVideo" class="stage" :style="stageStyle">
+      <agora-video-view ref="mainVideo" :uid="mainUid" render-mode="hidden" render-type="texture" :style="stageStyle"
+        @bind-error="reportVideoBindError" />
+      <view v-if="!mainVideoOn" class="placeholder" :style="stagePlaceholderStyle">
+        <slot v-if="mainUid == 0" name="local-placeholder" :uid="localUid" :muted="videoMuted">
+          <view class="avatar-circle">
+            <agora-call-icon name="user" :size="46" />
+          </view>
+          <text class="placeholder-text" :style="mutedTextStyle">本地摄像头已关闭</text>
+        </slot>
+        <slot v-else name="remote-placeholder" :uid="remoteUid" :video-off="remoteVideoOff">
+          <view class="avatar-circle">
+            <agora-call-icon name="user" :size="46" />
+          </view>
+          <text class="placeholder-text" :style="mutedTextStyle">对方摄像头已关闭</text>
+        </slot>
+      </view>
+
+      <!-- 视频舞台点击层：只负责切换 chrome，不挡住小窗和控件。 -->
+      <view v-if="!callingVisible" class="stage-tap" @click="onStageTap"></view>
+
+      <view v-if="remoteUid > 0" class="small-window" :style="smallWindowStyle">
+        <agora-video-view ref="smallVideo" :uid="smallUid" render-mode="hidden" render-type="texture" :corner-radius="10"
+          :style="smallVideoStyle" @bind-error="reportVideoBindError" />
+        <view v-if="!smallVideoOn" class="placeholder small-placeholder" :style="smallPlaceholderStyle">
+          <text class="placeholder-text" :style="mutedTextStyle">摄像头已关闭</text>
+        </view>
+        <!-- 原生视频可能消费触摸事件，透明手势层统一处理拖动和点击交换。 -->
+        <view class="small-window-gesture" @touchstart="onSmallWindowTouchStart" @touchmove="onSmallWindowTouchMove"
+          @touchend="onSmallWindowTouchEnd" @touchcancel="onSmallWindowTouchEnd" @click="switchWindows"></view>
+      </view>
+
+      <slot v-if="mainUid == 0" name="local-overlay" :uid="localUid" :audio-muted="audioMuted"
+        :video-muted="videoMuted" />
+      <slot v-else name="remote-overlay" :uid="remoteUid" :audio-muted="remoteAudioMuted" :video-off="remoteVideoOff" />
+    </view>
+
+    <!-- 语音舞台：圆形头像 + 名称 + 通话时长；呼叫页显示时让位给呼叫页 -->
+    <view v-else-if="!callingVisible" class="audio-stage" :style="audioStageStyle">
+      <view class="audio-avatar" :style="audioAvatarStyle">
+        <slot name="remote-placeholder" :uid="remoteUid" :video-off="true">
+          <agora-call-icon name="user" :size="54" />
+        </slot>
+      </view>
+      <text class="audio-name" :style="textStyle">{{ audioName }}</text>
+      <text v-if="audioMeta.length > 0" class="audio-meta" :style="mutedTextStyle">{{ audioMeta }}</text>
+      <text v-if="remoteUid > 0 && remoteAudioMuted" class="audio-hint" :style="mutedTextStyle">对方麦克风已关闭</text>
+      <slot name="remote-overlay" :uid="remoteUid" :audio-muted="remoteAudioMuted" :video-off="remoteVideoOff" />
+    </view>
+
+    <!-- 呼叫页：只消费业务传入的展示数据，不包含邀请、振铃、接听/拒接等信令逻辑。 -->
+    <view v-if="callingVisible" class="calling-overlay" :style="callingOverlayStyle">
+      <slot name="calling" :name="callingName" :avatar="callingAvatar" :state="callState">
+        <slot name="calling-background" :avatar="callingAvatar">
+          <image v-if="callingBackground.length > 0" class="calling-background" :src="callingBackground"
+            mode="aspectFill" />
+        </slot>
+        <view class="calling-scrim" :style="callingScrimStyle"></view>
+        <view class="calling-content" :style="callingContentStyle">
+          <slot name="calling-avatar" :name="callingName" :avatar="callingAvatar">
+            <view class="calling-avatar" :style="callingAvatarStyle">
+              <image v-if="callingAvatar.length > 0 && !callingAvatarFailed" class="calling-avatar-image"
+                :src="callingAvatar" mode="aspectFill" @error="onCallingAvatarError" />
+              <agora-call-icon v-else name="user" :size="52" />
+            </view>
+          </slot>
+          <slot name="calling-name" :name="callingName">
+            <text class="calling-name" :style="callingNameStyle">{{ callingName }}</text>
+          </slot>
+          <text v-if="callingStatusText.length > 0" class="calling-text" :style="callingTextStyle">{{ callingStatusText }}</text>
+          <slot name="calling-loading" :phase="callingDotPhase">
+            <view v-if="showCallingLoadingValue" class="calling-dots">
+              <view class="calling-dot" :style="callingDotStyle(0)"></view>
+              <view class="calling-dot" :style="callingDotStyle(1)"></view>
+              <view class="calling-dot" :style="callingDotStyle(2)"></view>
+            </view>
+          </slot>
+        </view>
+      </slot>
+    </view>
+
+    <!-- 顶部栏：默认只显示标题；收起、邀请等业务动作请用 header 插槽接入 -->
+    <view v-if="showHeaderValue && chromeShown" class="top-bar" :style="headerContainerStyle"
+      @click="handleChromeInteraction">
+      <slot name="header" :title="headerTitle" :state="callState" :calling="callingVisible">
+        <text v-if="headerTitle.length > 0 && isVideo && !callingVisible && !durationVisible" class="top-title"
+          :style="mutedTextStyle">{{ headerTitle }}</text>
+      </slot>
+      <text v-if="durationVisible" class="top-duration" :style="topDurationStyle">{{ durationText }}</text>
+    </view>
+
+    <!-- 状态提示只在入房、等待、重连和错误时出现，正常通话不遮挡画面 -->
+    <view v-if="showStatus && !callingVisible" class="status-panel" :style="statusPanelStyle">
+      <slot v-if="isPermissionError" name="permission-denied" :error="lastError" :state="callState">
+        <text class="status-text" :style="errorTextStyle">{{ statusText }}</text>
+      </slot>
+      <slot v-else-if="lastError != null" name="error" :error="lastError" :state="callState">
+        <text class="status-text" :style="errorTextStyle">{{ statusText }}</text>
+      </slot>
+      <slot v-else-if="joining" name="loading" :state="callState">
+        <text class="status-text" :style="statusTextStyle">{{ statusText }}</text>
+      </slot>
+      <slot v-else-if="joined && remoteUid == 0" name="waiting" :state="callState">
+        <text class="status-text" :style="statusTextStyle">等待对方加入</text>
+      </slot>
+      <slot v-else name="status" :state="callState" :status-text="statusText">
+        <text class="status-text" :style="statusTextStyle">{{ statusText }}</text>
+      </slot>
+      <view v-if="canJoin && (!autoJoinValue || lastError != null)" class="join-button" :style="accentStyle"
+        @click="startJoin">
+        <text class="join-button-text" :style="textStyle">{{ lastError != null ? '重试' : '加入通话' }}</text>
+      </view>
+    </view>
+
+    <!-- 控制栏：视频第一行 麦克风/摄像头/扬声器；操作行挂断居中，视频右侧为翻转摄像头 -->
+    <view v-if="chromeShown" class="controls" :style="controlsStyle" @click="handleChromeInteraction">
+      <slot v-if="showControlsValue" name="controls" :audio-muted="audioMuted" :video-muted="videoMuted"
+        :speaker-enabled="speakerphoneEnabled" :joined="joined" :calling="callingVisible">
+        <view v-if="isVideo" class="control-row">
+          <view class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="audioMuted ? controlOffStyle : controlStyle" @click="toggleAudio">
+              <slot name="audio-icon" :muted="audioMuted">
+                <agora-call-icon :name="audioMuted ? 'microphone-off' : 'microphone'" :size="26" />
+              </slot>
+            </view>
+            <text class="control-label" :style="textStyle">麦克风</text>
+            <text class="control-state" :style="mutedTextStyle">{{ audioMuted ? '已关闭' : '已开启' }}</text>
+          </view>
+          <view class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="videoMuted ? controlOffStyle : controlStyle" @click="toggleVideo">
+              <slot name="video-icon" :muted="videoMuted">
+                <agora-call-icon :name="videoMuted ? 'video-off' : 'video'" :size="26" />
+              </slot>
+            </view>
+            <text class="control-label" :style="textStyle">摄像头</text>
+            <text class="control-state" :style="mutedTextStyle">{{ videoMuted ? '已关闭' : '已开启' }}</text>
+          </view>
+          <view class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="speakerphoneEnabled ? controlStyle : controlOffStyle"
+              @click="toggleSpeaker">
+              <slot name="speaker-icon" :enabled="speakerphoneEnabled">
+                <agora-call-icon :name="speakerphoneEnabled ? 'speaker' : 'earpiece'" :size="26" />
+              </slot>
+            </view>
+            <text class="control-label" :style="textStyle">扬声器</text>
+            <text class="control-state" :style="mutedTextStyle">{{ speakerphoneEnabled ? '已开启' : '已关闭' }}</text>
+          </view>
+        </view>
+
+        <view class="action-row">
+          <view v-if="isVideo" class="control-item" :style="controlItemStyle"></view>
+          <view v-else class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="audioMuted ? controlOffStyle : controlStyle" @click="toggleAudio">
+              <slot name="audio-icon" :muted="audioMuted">
+                <agora-call-icon :name="audioMuted ? 'microphone-off' : 'microphone'" :size="26" />
+              </slot>
+            </view>
+            <text class="control-label" :style="textStyle">麦克风</text>
+            <text class="control-state" :style="mutedTextStyle">{{ audioMuted ? '已关闭' : '已开启' }}</text>
+          </view>
+
+          <view class="control-item" :style="controlItemStyle">
+            <view class="hangup-button" :style="dangerStyle" @click="endCall">
+              <slot name="hangup-icon">
+                <agora-call-icon name="hangup" :size="34" />
+              </slot>
+            </view>
+            <text class="hangup-label" :style="textStyle">{{ hangupLabel }}</text>
+          </view>
+
+          <view v-if="isVideo" class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="controlStyle" @click="flipCamera">
+              <slot name="camera-icon">
+                <agora-call-icon name="camera-switch" :size="26" />
+              </slot>
+            </view>
+            <text class="control-label" :style="textStyle">翻转摄像头</text>
+          </view>
+          <view v-else class="control-item" :style="controlItemStyle">
+            <view class="control-button" :style="speakerphoneEnabled ? controlStyle : controlOffStyle"
+              @click="toggleSpeaker">
+              <slot name="speaker-icon" :enabled="speakerphoneEnabled">
+                <agora-call-icon :name="speakerphoneEnabled ? 'speaker' : 'earpiece'" :size="26" />
+              </slot>
+            </view>
+            <text class="control-label" :style="textStyle">扬声器</text>
+            <text class="control-state" :style="mutedTextStyle">{{ speakerphoneEnabled ? '已开启' : '已关闭' }}</text>
+          </view>
+        </view>
+      </slot>
+      <slot name="control-extra" />
+    </view>
+    <slot name="footer" />
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { CallUiHooks, CallUiStore, CALL_UI_STATE } from '../../call-ui.uts'
+  import {
+    RtcError,
+    REMOTE_MEDIA_STATE,
+    RTC_CONNECTION_STATE
+  } from '@/uni_modules/em-agora-rtc-uts-x/rtc-facade'
+  import { SessionJoinOptions } from '@/uni_modules/em-agora-rtc-uts-x/rtc-call-session'
+
+  type AgoraCallTheme = {
+    backgroundColor ?: string
+    headerBackgroundColor ?: string
+    textColor ?: string
+    mutedTextColor ?: string
+    statusTextColor ?: string
+    errorTextColor ?: string
+    placeholderBackgroundColor ?: string
+    controlBackgroundColor ?: string
+    controlMutedColor ?: string
+    accentColor ?: string
+    dangerColor ?: string
+    callingBackgroundColor ?: string
+    callingScrimColor ?: string
+    callingNameColor ?: string
+    callingLoadingColor ?: string
+    callingAvatarBackgroundColor ?: string
+  }
+
+  type SmallWindowPosition = {
+    x : number
+    y : number
+  }
+
+  type SmallWindowTouch = {
+    identifier : number
+    pageX : number
+    pageY : number
+    originX : number
+    originY : number
+    nextX : number
+    nextY : number
+    moved : boolean
+  }
+
+  type BindChange = {
+    slot : string
+    ref : string
+    uid : number
+    view : ComponentPublicInstance
+  }
+
+  // 原生 ref 与原生布局都可能晚于 nextTick 就绪，按帧有限次重试。
+  const VIDEO_BIND_RETRY_DELAY_MS = 80
+  const VIDEO_BIND_MAX_ATTEMPTS = 6
+
+  // 小窗尺寸与主/小窗交换逻辑绑定，手势层必须与之保持一致。
+  const SMALL_WINDOW_WIDTH = 100
+  const SMALL_WINDOW_HEIGHT = 140
+  const SMALL_WINDOW_MARGIN = 16
+  const SMALL_WINDOW_CORNER_RADIUS = 10
+  const SMALL_WINDOW_DRAGGABLE = true
+
+  // 插件内置铃音；宿主可通过 outgoingRingtone / incomingRingtone 覆盖。
+  const DEFAULT_OUTGOING_RINGTONE = '/uni_modules/em-callkit-app-x/static/ringtones/outgoing.mp3'
+  const DEFAULT_INCOMING_RINGTONE = '/uni_modules/em-callkit-app-x/static/ringtones/incoming.mp3'
+
+  const props = defineProps<{
+    appId : string
+    channelName : string
+    token ?: string
+    uid ?: number
+    mediaType ?: string
+    autoJoin ?: boolean
+    title ?: string
+    showHeader ?: boolean
+    showControls ?: boolean
+    initialAudioMuted ?: boolean
+    initialVideoMuted ?: boolean
+    videoEncoderWidth ?: number
+    videoEncoderHeight ?: number
+    videoEncoderFrameRate ?: number
+    videoOrientationMode ?: string
+    theme ?: AgoraCallTheme
+    remoteName ?: string
+    remoteAvatar ?: string
+    showCalling ?: boolean
+    showCallingLoading ?: boolean
+    callingText ?: string
+    callingBackground ?: string
+    callingHangupText ?: string
+    outgoingRingtone ?: string
+    incomingRingtone ?: string
+    ringtoneEnabled ?: boolean
+    ringtoneVolume ?: number
+    ringtoneLoop ?: boolean
+    ringtoneObeyMuteSwitch ?: boolean
+    callDirection ?: string
+    ringing ?: boolean
+    showDuration ?: boolean
+    durationPlacement ?: string
+    durationStart ?: string
+    chromeAutoHide ?: boolean
+    chromeAutoHideDelay ?: number
+  }>()
+
+  const emit = defineEmits<{
+    (e : string, data ?: any) : void
+  }>()
+
+  /** store 只依赖这个稳定签名的事件出口，不直接依赖 Vue 的 emit 类型。 */
+  const emitEvent = (event : string, data ?: any) : void => {
+    emit(event, data)
+  }
+
+  // 组件内展示状态；连接状态仍以 CallUiStore/RtcCallSession 为唯一真源。
+  const remoteUid = ref(0)
+  const remoteVideoOff = ref(false)
+  const remoteAudioMuted = ref(false)
+  const remoteJoinedOnce = ref(false)
+  const callingAvatarFailed = ref(false)
+  const primaryView = ref('remote')
+  const smallWindowPosition = ref<SmallWindowPosition | null>(null)
+  const durationSeconds = ref(0)
+  const chromeVisible = ref(true)
+  const callingDotPhase = ref(0)
+
+  const mainVideo = ref<ComponentPublicInstance | null>(null)
+  const smallVideo = ref<ComponentPublicInstance | null>(null)
+
+  let durationStartedAt : number = 0
+  let durationTimer : number = -1
+  let callingDotTimer : number = -1
+  let chromeAutoHideTimer : number = -1
+  let videoBindRetryTimer : number = -1
+  let smallWindowMoveTimer : number = -1
+  let smallWindowTouch : SmallWindowTouch | null = null
+  let suppressSmallWindowClick : boolean = false
+
+  let mainBindingView : ComponentPublicInstance | null = null
+  let mainBindingUid : number = -1
+  let smallBindingView : ComponentPublicInstance | null = null
+  let smallBindingUid : number = -1
+
+  let ringtoneContext : InnerAudioContext | null = null
+  let ringtoneActiveSource : string = ''
+  let ringtoneKind : string = ''
+  let ringtonePlaying : boolean = false
+  let ringtoneFallbackDone : boolean = false
+
+  // 以下展示钩子在 store 创建前声明，函数声明可提升。
+  function onCallJoined(data : UTSJSONObject) : void {
+    remoteJoinedOnce.value = false
+    if (durationStartValue.value == 'local-joined') startDurationTimer()
+    bindVideoWindows()
+    showChrome('force')
+  }
+
+  function onCallLeft(data : UTSJSONObject) : void {
+    stopDurationTimer()
+    durationStartedAt = 0
+    durationSeconds.value = 0
+    remoteJoinedOnce.value = false
+    stopChromeAutoHide()
+    showChrome('force')
+    unbindVideoWindows()
+    remoteUid.value = 0
+    remoteVideoOff.value = false
+    remoteAudioMuted.value = false
+    primaryView.value = 'remote'
+  }
+
+  function onRemoteUserJoined(data : UTSJSONObject) : void {
+    const uid = readNumber(data, 'uid')
+    if (remoteUid.value > 0 && remoteUid.value != uid) return
+    remoteUid.value = uid
+    remoteVideoOff.value = false
+    remoteAudioMuted.value = false
+    remoteJoinedOnce.value = true
+    primaryView.value = 'remote'
+    store.statusText.value = '正在通话'
+    if (durationStartValue.value == 'remote-joined') startDurationTimer()
+    showChrome('force')
+    scheduleChromeAutoHide()
+    bindVideoWindows()
+  }
+
+  /** 远端离线时只清理小窗，主窗回到本地预览，避免残留远端最后一帧。 */
+  function onRemoteUserOffline(data : UTSJSONObject) : void {
+    if (readNumber(data, 'uid') != remoteUid.value) return
+    unbindVideoSlot('small')
+    remoteUid.value = 0
+    remoteVideoOff.value = false
+    remoteAudioMuted.value = false
+    primaryView.value = 'remote'
+    store.statusText.value = '等待对方加入'
+    stopDurationTimer()
+    durationStartedAt = 0
+    durationSeconds.value = 0
+    stopChromeAutoHide()
+    showChrome('force')
+    bindVideoWindows()
+  }
+
+  function onRemoteVideoState(data : UTSJSONObject) : void {
+    if (readNumber(data, 'uid') != remoteUid.value) return
+    const state = readNumber(data, 'state')
+    if (state == REMOTE_MEDIA_STATE.STOPPED) remoteVideoOff.value = true
+    if (state == REMOTE_MEDIA_STATE.STARTING || state == REMOTE_MEDIA_STATE.DECODING) {
+      remoteVideoOff.value = false
+      bindVideoWindows()
+    }
+  }
+
+  function onRemoteAudioState(data : UTSJSONObject) : void {
+    if (readNumber(data, 'uid') != remoteUid.value) return
+    const state = readNumber(data, 'state')
+    if (state == REMOTE_MEDIA_STATE.STOPPED) remoteAudioMuted.value = true
+    if (state == REMOTE_MEDIA_STATE.STARTING || state == REMOTE_MEDIA_STATE.DECODING) remoteAudioMuted.value = false
+  }
+
+  function onConnectionFailure(error : RtcError) : void {
+    // left 仍仅由真实 LEAVE_CHANNEL 统一发出；失败与随后离房的清理保持幂等。
+    onCallLeft({} as UTSJSONObject)
+  }
+
+  /** 重连成功后原生 Surface 可能已重建，强制重绑一次。 */
+  function onConnectionStateChanged(data : UTSJSONObject) : void {
+    if (readNumber(data, 'state') == RTC_CONNECTION_STATE.CONNECTED && joined.value) {
+      bindVideoWindows(true)
+    }
+  }
+
+  /** 恢复采集后强制重绑本地窗口，确保 Canvas 指向当前视图。 */
+  function onLocalVideoChanged(muted : boolean) : void {
+    if (muted) return
+    bindVideoWindows(true, [localSlot()])
+  }
+
+  function onPreviewResumed() : void {
+    bindVideoWindows(true)
+  }
+
+  function beforeCallDispose() : void {
+    stopCallingDotTimer()
+    stopDurationTimer()
+    durationStartedAt = 0
+    stopChromeAutoHide()
+    clearSmallWindowMoveTimer()
+    destroyRingtone()
+    unbindVideoWindows()
+  }
+
+  const hooks = {
+    onCallJoined: onCallJoined,
+    onCallLeft: onCallLeft,
+    onRemoteUserJoined: onRemoteUserJoined,
+    onRemoteUserOffline: onRemoteUserOffline,
+    onRemoteVideoState: onRemoteVideoState,
+    onRemoteAudioState: onRemoteAudioState,
+    onConnectionFailure: onConnectionFailure,
+    onConnectionStateChanged: onConnectionStateChanged,
+    onLocalVideoChanged: onLocalVideoChanged,
+    onPreviewResumed: onPreviewResumed,
+    beforeCallDispose: beforeCallDispose
+  } as CallUiHooks
+
+  const store = new CallUiStore(hooks, emitEvent, props.mediaType ?? 'video')
+
+  const callState = store.callState
+  const disposed = store.disposed
+  const localUid = store.localUid
+  const audioMuted = store.audioMuted
+  const videoMuted = store.videoMuted
+  const speakerphoneEnabled = store.speakerphoneEnabled
+  const statusText = store.statusText
+  const lastError = store.lastError
+  const reconnecting = store.reconnecting
+  const windowWidth = store.windowWidth
+  const windowHeight = store.windowHeight
+  const safeAreaTop = store.safeAreaTop
+  const safeAreaBottom = store.safeAreaBottom
+
+  store.videoMuted.value = props.mediaType != 'audio' && (props.initialVideoMuted ?? false)
+
+  const isVideo = computed(() : boolean => (props.mediaType ?? 'video') != 'audio')
+  const autoJoinValue = computed(() : boolean => props.autoJoin ?? true)
+  const showHeaderValue = computed(() : boolean => props.showHeader ?? true)
+  const showControlsValue = computed(() : boolean => props.showControls ?? true)
+  const showCallingLoadingValue = computed(() : boolean => props.showCallingLoading ?? true)
+  const callDirectionValue = computed(() : string => props.callDirection ?? 'outgoing')
+  const durationStartValue = computed(() : string => props.durationStart ?? 'remote-joined')
+  const chromeAutoHideValue = computed(() : boolean => props.chromeAutoHide ?? true)
+  const callingBackground = computed(() : string => props.callingBackground ?? '')
+  const callingAvatar = computed(() : string => props.remoteAvatar ?? '')
+  const callingName = computed(() : string => props.remoteName ?? '对方')
+  const headerTitle = computed(() : string => {
+    if (props.title != null && props.title!.length > 0) return props.title!
+    return ''
+  })
+
+  const joined = computed(() : boolean => callState.value == CALL_UI_STATE.JOINED)
+  const joining = computed(() : boolean => store.joining)
+  const canJoin = computed(() : boolean => store.canJoin)
+  const isPermissionError = computed(() : boolean =>
+    lastError.value != null && lastError.value!.category == 'permission')
+
+  const headerHeight = computed(() : number => safeAreaTop.value + 56)
+  const chromeShown = computed(() : boolean => !isVideo.value || chromeVisible.value)
+  const durationVisible = computed(() : boolean =>
+    (props.showDuration ?? true) && remoteUid.value > 0 && !callingVisible.value)
+  const controlItemWidth = computed(() : number => Math.floor((windowWidth.value - 32) / 3))
+  const smallWindowX = computed(() : number => {
+    const requested = smallWindowPosition.value == null ?
+      windowWidth.value - SMALL_WINDOW_WIDTH - SMALL_WINDOW_MARGIN :
+      smallWindowPosition.value!.x
+    return clampSmallWindowX(requested)
+  })
+  const smallWindowY = computed(() : number => {
+    const requested = smallWindowPosition.value == null ?
+      headerHeight.value + 6 :
+      smallWindowPosition.value!.y
+    return clampSmallWindowY(requested)
+  })
+
+  const callingVisible = computed(() : boolean => {
+    if (!(props.showCalling ?? true) || remoteUid.value > 0 || remoteJoinedOnce.value) return false
+    if (lastError.value != null || reconnecting.value) return false
+    if (callState.value == CALL_UI_STATE.FAILED || callState.value == CALL_UI_STATE.LEAVING ||
+      callState.value == CALL_UI_STATE.DISPOSED) return false
+    // 入局邀请：宿主置 ringing=true 时即使尚未入房也展示呼叫页。
+    if (callDirectionValue.value == 'incoming' && (props.ringing ?? false)) return true
+    return joining.value || joined.value
+  })
+
+  const outgoingCalling = computed(() : boolean => {
+    if (callDirectionValue.value != 'outgoing') return false
+    if (lastError.value != null || reconnecting.value) return false
+    if (remoteUid.value > 0 || remoteJoinedOnce.value) return false
+    return callState.value == CALL_UI_STATE.JOINING || callState.value == CALL_UI_STATE.JOINED
+  })
+
+  const callingStatusText = computed(() : string => {
+    const text = props.callingText ?? ''
+    if (text.length == 0) return ''
+    return text.split('{name}').join(callingName.value)
+  })
+
+  const hangupLabel = computed(() : string => {
+    if (callingVisible.value) {
+      const text = props.callingHangupText ?? ''
+      return text.length > 0 ? text : '取消'
+    }
+    return '挂断'
+  })
+
+  const audioName = computed(() : string => {
+    const name = props.remoteName ?? ''
+    if (name.length > 0) return name
+    if (headerTitle.value.length > 0) return headerTitle.value
+    return remoteUid.value > 0 ? '远端用户' : '等待对方加入'
+  })
+
+  const audioMeta = computed(() : string => {
+    if (joined.value && remoteUid.value > 0) return ''
+    if (joined.value) return (props.showDuration ?? true) ? durationText.value : statusText.value
+    return statusText.value
+  })
+
+  const durationText = computed(() : string => {
+    const total = Math.max(0, Math.floor(durationSeconds.value))
+    const hours = Math.floor(total / 3600)
+    const minutes = Math.floor((total % 3600) / 60)
+    const seconds = total % 60
+    const mm = pad2(minutes)
+    const ss = pad2(seconds)
+    return hours > 0 ? `${hours}:${mm}:${ss}` : `${mm}:${ss}`
+  })
+
+  const canToggleChrome = computed(() : boolean =>
+    isVideo.value && joined.value && !callingVisible.value && lastError.value == null &&
+    !reconnecting.value && remoteUid.value > 0)
+
+  const showStatus = computed(() : boolean => {
+    if (isPermissionError.value || lastError.value != null) return true
+    if (joining.value || reconnecting.value) return true
+    if (joined.value && remoteUid.value == 0) return true
+    return canJoin.value && (!autoJoinValue.value || lastError.value != null)
+  })
+
+  const ringtoneSource = computed(() : string => {
+    if (!(props.ringtoneEnabled ?? true) || disposed.value || lastError.value != null || reconnecting.value) return ''
+    if (callState.value == CALL_UI_STATE.FAILED || callState.value == CALL_UI_STATE.LEAVING ||
+      callState.value == CALL_UI_STATE.DISPOSED) return ''
+    if (callDirectionValue.value == 'incoming') {
+      // 入局铃音只由宿主 ringing 驱动；开始入房/接听后立即停铃。
+      if (!(props.ringing ?? false) || remoteUid.value > 0) return ''
+      if (joining.value || joined.value) return ''
+      const custom = props.incomingRingtone ?? ''
+      return custom.length > 0 ? custom : DEFAULT_INCOMING_RINGTONE
+    }
+    if (!outgoingCalling.value) return ''
+    const custom = props.outgoingRingtone ?? ''
+    return custom.length > 0 ? custom : DEFAULT_OUTGOING_RINGTONE
+  })
+
+  const mainUid = computed(() : number => {
+    return remoteUid.value > 0 && primaryView.value == 'remote' ? remoteUid.value : 0
+  })
+  const smallUid = computed(() : number => {
+    return remoteUid.value > 0 && primaryView.value == 'local' ? remoteUid.value : 0
+  })
+  /** 主窗画面是否应当可见；关闭摄像头时只叠加占位，不卸载原生视图。 */
+  const mainVideoOn = computed(() : boolean =>
+    mainUid.value == 0 ? !videoMuted.value : !remoteVideoOff.value)
+  const smallVideoOn = computed(() : boolean =>
+    smallUid.value == 0 ? !videoMuted.value : !remoteVideoOff.value)
+
+  const rootStyle = computed(() : string => `background-color:${color(props.theme?.backgroundColor, '#0b0b0f')}`)
+  const textStyle = computed(() : string => `color:${color(props.theme?.textColor, '#ffffff')}`)
+  const mutedTextStyle = computed(() : string =>
+    `color:${color(props.theme?.mutedTextColor, 'rgba(255,255,255,0.72)')}`)
+  const statusTextStyle = computed(() : string =>
+    `color:${color(props.theme?.statusTextColor, 'rgba(255,255,255,0.88)')}`)
+  const errorTextStyle = computed(() : string => `color:${color(props.theme?.errorTextColor, '#ff9aa6')}`)
+  const placeholderStyle = computed(() : string =>
+    `background-color:${color(props.theme?.placeholderBackgroundColor, '#1b1e25')}`)
+  const controlStyle = computed(() : string =>
+    `background-color:${color(props.theme?.controlBackgroundColor, '#ffffff')}`)
+  const controlOffStyle = computed(() : string =>
+    `background-color:${color(props.theme?.controlMutedColor, 'rgba(255,255,255,0.32)')}`)
+  const accentStyle = computed(() : string => `background-color:${color(props.theme?.accentColor, '#4d7cfe')}`)
+  const dangerStyle = computed(() : string => `background-color:${color(props.theme?.dangerColor, '#ff3b30')}`)
+
+  const headerContainerStyle = computed(() : string =>
+    `background-color:${color(props.theme?.headerBackgroundColor, 'transparent')};padding-top:${safeAreaTop.value}px;height:${headerHeight.value}px`)
+  const stageStyle = computed(() : string => `width:${windowWidth.value}px;height:${windowHeight.value}px`)
+  const stagePlaceholderStyle = computed(() : string => `${stageStyle.value};${placeholderStyle.value}`)
+  const smallVideoStyle = computed(() : string =>
+    `width:${SMALL_WINDOW_WIDTH}px;height:${SMALL_WINDOW_HEIGHT}px;border-radius:${SMALL_WINDOW_CORNER_RADIUS}px`)
+  const smallPlaceholderStyle = computed(() : string => `${smallVideoStyle.value};${placeholderStyle.value}`)
+  const smallWindowStyle = computed(() : string =>
+    `left:${smallWindowX.value}px;top:${smallWindowY.value}px;width:${SMALL_WINDOW_WIDTH}px;height:${SMALL_WINDOW_HEIGHT}px`)
+  const controlItemStyle = computed(() : string => `width:${controlItemWidth.value}px`)
+  const controlsStyle = computed(() : string => `padding-bottom:${safeAreaBottom.value + 22}px`)
+  const audioStageStyle = computed(() : string => `padding-bottom:${safeAreaBottom.value + 330}px`)
+  const audioAvatarStyle = computed(() : string =>
+    `background-color:${color(props.theme?.placeholderBackgroundColor, '#1b1e25')}`)
+  const statusPanelStyle = computed(() : string => `top:${headerHeight.value + 6}px`)
+  const callingOverlayStyle = computed(() : string => {
+    // 视频背景是本地预览，保持透明；音频没有原生画面，使用主题背景色。
+    return `background-color:${isVideo.value ? 'transparent' : color(props.theme?.callingBackgroundColor, '#0b0b0f')}`
+  })
+  const callingScrimStyle = computed(() : string =>
+    `background-color:${color(props.theme?.callingScrimColor, isVideo.value ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.35)')}`)
+  const callingContentStyle = computed(() : string =>
+    `padding-bottom:${safeAreaBottom.value + (isVideo.value ? 300 : 330)}px`)
+  const callingAvatarStyle = computed(() : string =>
+    `background-color:${color(props.theme?.callingAvatarBackgroundColor, 'rgba(255,255,255,0.12)')}`)
+  const callingNameStyle = computed(() : string =>
+    `color:${color(props.theme?.callingNameColor, color(props.theme?.textColor, '#ffffff'))}`)
+  const callingTextStyle = computed(() : string =>
+    `color:${color(props.theme?.mutedTextColor, 'rgba(255,255,255,0.72)')}`)
+  const topDurationStyle = computed(() : string => {
+    const top = (props.durationPlacement ?? 'top') == 'center' ?
+      Math.round(windowHeight.value * 0.45) : safeAreaTop.value + 18
+    return `${textStyle.value};top:${top}px`
+  })
+
+  function color(value : string | null, fallback : string) : string {
+    if (value == null || value.length == 0) return fallback
+    return value!
+  }
+
+  function pad2(value : number) : string {
+    return value < 10 ? `0${value}` : `${value}`
+  }
+
+  function readNumber(data : UTSJSONObject, key : string) : number {
+    const value = data[key]
+    if (value == null) return 0
+    const parsed = parseInt(value.toString())
+    return isNaN(parsed) ? 0 : parsed
+  }
+
+  function callingDotStyle(index : number) : string {
+    const opacity = callingDotPhase.value == index ? 1 : 0.32
+    return `background-color:${color(props.theme?.callingLoadingColor, '#ffffff')};opacity:${opacity}`
+  }
+
+  function clampSmallWindowX(value : number) : number {
+    const max = Math.max(0, windowWidth.value - SMALL_WINDOW_WIDTH)
+    return Math.round(Math.max(0, Math.min(max, value)))
+  }
+
+  function clampSmallWindowY(value : number) : number {
+    const max = Math.max(0, windowHeight.value - SMALL_WINDOW_HEIGHT)
+    return Math.round(Math.max(0, Math.min(max, value)))
+  }
+
+  function slotRefName(slot : string) : string {
+    return slot == 'main' ? 'mainVideo' : 'smallVideo'
+  }
+  function slotUid(slot : string) : number {
+    return slot == 'main' ? mainUid.value : smallUid.value
+  }
+  /** 当前展示本地预览的窗口槽位。 */
+  function localSlot() : string {
+    return mainUid.value == 0 ? 'main' : 'small'
+  }
+  function getVideoRef(name : string) : ComponentPublicInstance | null {
+    return name == 'mainVideo' ? mainVideo.value : smallVideo.value
+  }
+  function callBind(view : ComponentPublicInstance, uid : number) : number | null {
+    const value = view.$callMethod('bindVideo', uid)
+    if (value == null) return null
+    const raw = value as any
+    const parsed = parseInt(raw.toString())
+    return isNaN(parsed) ? null : parsed
+  }
+  function callUnbind(view : ComponentPublicInstance) : number | null {
+    const value = view.$callMethod('unbindVideo')
+    if (value == null) return null
+    const raw = value as any
+    const parsed = parseInt(raw.toString())
+    return isNaN(parsed) ? null : parsed
+  }
+  function clearVideoBindRetry() : void {
+    if (videoBindRetryTimer >= 0) clearTimeout(videoBindRetryTimer)
+    videoBindRetryTimer = -1
+  }
+  /** 用记录的实例解绑：ref 已指向新实例时，旧 Canvas 仍需要被清理。 */
+  function unbindVideoSlot(slot : string) : void {
+    if (slot == 'small') clearSmallWindowMoveTimer()
+    const view = slot == 'main' ? mainBindingView : smallBindingView
+    const uid = slot == 'main' ? mainBindingUid : smallBindingUid
+    if (slot == 'main') {
+      mainBindingView = null
+      mainBindingUid = -1
+    } else {
+      smallBindingView = null
+      smallBindingUid = -1
+    }
+    if (view == null) return
+    const result = callUnbind(view!)
+    store.logVideoViewApi('unbindVideo', slotRefName(slot), uid, result)
+  }
+  function bindVideoSlot(item : BindChange) : void {
+    const result = callBind(item.view, item.uid)
+    store.logVideoViewApi('bindVideo', item.ref, item.uid, result)
+    // 记录绑定事实：真实原生错误由 bind-error 上报。
+    if (item.slot == 'main') {
+      mainBindingView = item.view
+      mainBindingUid = item.uid
+    } else {
+      smallBindingView = item.view
+      smallBindingUid = item.uid
+    }
+  }
+  function unbindVideoWindows() : void {
+    clearVideoBindRetry()
+    unbindVideoSlot('main')
+    unbindVideoSlot('small')
+  }
+  /**
+   * 统一绑定主窗/小窗：原生视图常驻，关闭摄像头或远端 STOPPED 时不卸载；
+   * 只对“视图实例或 UID 变化”的窗口执行先统一解绑、再统一绑定。
+   */
+  function bindVideoWindows(force : boolean = false, slots : string[] = ['main', 'small'],
+    attempt : number = 0) : void {
+    clearVideoBindRetry()
+    if (disposed.value || !isVideo.value) return
+    if (!store.session.engineReady) return
+    nextTick(() => {
+      if (disposed.value || !isVideo.value || !store.session.engineReady) return
+      const changes = [] as BindChange[]
+      let pending = false
+      slots.forEach((slot : string) => {
+        const refName = slotRefName(slot)
+        const uid = slotUid(slot)
+        const view = getVideoRef(refName)
+        if (view == null) {
+          // 主窗常驻；小窗只在远端在线时存在，不存在不算未就绪。
+          if (slot == 'main' || remoteUid.value > 0) pending = true
+          return
+        }
+        const boundView = slot == 'main' ? mainBindingView : smallBindingView
+        const boundUid = slot == 'main' ? mainBindingUid : smallBindingUid
+        if (force || boundView !== view || boundUid != uid) {
+          changes.push({ slot: slot, ref: refName, uid: uid, view: view! } as BindChange)
+        }
+      })
+      changes.forEach((item : BindChange) => unbindVideoSlot(item.slot))
+      changes.forEach((item : BindChange) => bindVideoSlot(item))
+      if (pending && attempt < VIDEO_BIND_MAX_ATTEMPTS) {
+        videoBindRetryTimer = setTimeout(() => {
+          videoBindRetryTimer = -1
+          bindVideoWindows(force, slots, attempt + 1)
+        }, VIDEO_BIND_RETRY_DELAY_MS)
+      }
+    })
+  }
+
+  function onSmallWindowTouchStart(event : UniTouchEvent) : void {
+    if (!SMALL_WINDOW_DRAGGABLE) {
+      clearSmallWindowMoveTimer()
+      smallWindowTouch = null
+      suppressSmallWindowClick = false
+      return
+    }
+    const touches = event.touches
+    if (touches.length == 0) return
+    const touch = touches[0]
+    smallWindowTouch = {
+      identifier: touch.identifier,
+      pageX: touch.pageX,
+      pageY: touch.pageY,
+      originX: smallWindowX.value,
+      originY: smallWindowY.value,
+      nextX: smallWindowX.value,
+      nextY: smallWindowY.value,
+      moved: false
+    } as SmallWindowTouch
+    suppressSmallWindowClick = false
+  }
+
+  function onSmallWindowTouchMove(event : UniTouchEvent) : void {
+    if (!SMALL_WINDOW_DRAGGABLE) return
+    const drag = smallWindowTouch
+    if (drag == null) return
+    const touches = event.touches
+    if (touches.length == 0) return
+    let touch = touches[0]
+    for (let index = 0; index < touches.length; index++) {
+      if (touches[index].identifier == drag.identifier) {
+        touch = touches[index]
+        break
+      }
+    }
+    const deltaX = touch.pageX - drag.pageX
+    const deltaY = touch.pageY - drag.pageY
+    if (Math.abs(deltaX) > 3 || Math.abs(deltaY) > 3) drag.moved = true
+    drag.nextX = drag.originX + deltaX
+    drag.nextY = drag.originY + deltaY
+    scheduleSmallWindowMove()
+  }
+
+  /** 每帧最多提交一次位置，避免 Android 高频 touchmove 让布局排队积压。 */
+  function scheduleSmallWindowMove() : void {
+    if (smallWindowMoveTimer >= 0) return
+    smallWindowMoveTimer = setTimeout(() => {
+      smallWindowMoveTimer = -1
+      const drag = smallWindowTouch
+      if (drag == null) return
+      commitSmallWindowPosition(drag.nextX, drag.nextY)
+    }, 16)
+  }
+
+  function commitSmallWindowPosition(x : number, y : number) : void {
+    const nextX = clampSmallWindowX(x)
+    const nextY = clampSmallWindowY(y)
+    const current = smallWindowPosition.value
+    if (current != null && current.x == nextX && current.y == nextY) return
+    smallWindowPosition.value = {
+      x: nextX,
+      y: nextY
+    } as SmallWindowPosition
+  }
+
+  function clearSmallWindowMoveTimer() : void {
+    if (smallWindowMoveTimer >= 0) clearTimeout(smallWindowMoveTimer)
+    smallWindowMoveTimer = -1
+  }
+
+  function onSmallWindowTouchEnd(event : UniTouchEvent) : void {
+    clearSmallWindowMoveTimer()
+    const drag = smallWindowTouch
+    if (drag != null) {
+      // 松手时补上最后一帧位移，避免丢掉最后一次 touchmove。
+      commitSmallWindowPosition(drag.nextX, drag.nextY)
+      suppressSmallWindowClick = drag.moved
+    }
+    smallWindowTouch = null
+  }
+
+  function switchWindows() : void {
+    if (suppressSmallWindowClick) {
+      suppressSmallWindowClick = false
+      return
+    }
+    if (remoteUid.value <= 0) return
+    primaryView.value = primaryView.value == 'remote' ? 'local' : 'remote'
+    emit('remote-user-click', {
+      uid: remoteUid.value
+    } as UTSJSONObject)
+    emit('window-switch', {
+      primaryView: primaryView.value,
+      uid: remoteUid.value
+    } as UTSJSONObject)
+    bindVideoWindows()
+  }
+
+  function startCallingDotTimer() : void {
+    stopCallingDotTimer()
+    if (disposed.value || !callingVisible.value) return
+    callingDotPhase.value = 0
+    callingDotTimer = setInterval(() => {
+      callingDotPhase.value = (callingDotPhase.value + 1) % 3
+    }, 420)
+  }
+
+  function stopCallingDotTimer() : void {
+    if (callingDotTimer < 0) return
+    clearInterval(callingDotTimer)
+    callingDotTimer = -1
+  }
+
+  function startDurationTimer() : void {
+    stopDurationTimer()
+    durationStartedAt = Date.now()
+    durationSeconds.value = 0
+    durationTimer = setInterval(() => refreshDuration(), 1000)
+  }
+
+  function refreshDuration() : void {
+    if (durationStartedAt <= 0) return
+    durationSeconds.value = Math.max(0, Math.floor((Date.now() - durationStartedAt) / 1000))
+  }
+
+  function stopDurationTimer() : void {
+    if (durationTimer < 0) return
+    clearInterval(durationTimer)
+    durationTimer = -1
+  }
+
+  function scheduleChromeAutoHide() : void {
+    stopChromeAutoHide()
+    if (!isVideo.value || !chromeAutoHideValue.value || !chromeVisible.value) return
+    if (!joined.value || remoteUid.value <= 0) return
+    if (callingVisible.value || lastError.value != null || reconnecting.value) return
+    const delay = Math.max(1000, props.chromeAutoHideDelay ?? 10000)
+    chromeAutoHideTimer = setTimeout(() => {
+      chromeAutoHideTimer = -1
+      hideChrome('auto')
+    }, delay)
+  }
+
+  function stopChromeAutoHide() : void {
+    if (chromeAutoHideTimer < 0) return
+    clearTimeout(chromeAutoHideTimer)
+    chromeAutoHideTimer = -1
+  }
+
+  function showChrome(reason : string = 'api') : void {
+    stopChromeAutoHide()
+    if (!chromeVisible.value) {
+      chromeVisible.value = true
+      emit('chrome-visibility-change', {
+        visible: true,
+        reason: reason
+      } as UTSJSONObject)
+    }
+    if (isVideo.value) scheduleChromeAutoHide()
+  }
+
+  function hideChrome(reason : string = 'tap') : void {
+    if (!canToggleChrome.value) return
+    stopChromeAutoHide()
+    if (!chromeVisible.value) return
+    chromeVisible.value = false
+    emit('chrome-visibility-change', {
+      visible: false,
+      reason: reason
+    } as UTSJSONObject)
+  }
+
+  function toggleChrome() : void {
+    if (!canToggleChrome.value) {
+      showChrome('force')
+      return
+    }
+    if (chromeVisible.value) hideChrome('tap')
+    else showChrome('tap')
+  }
+
+  function handleChromeInteraction() : void {
+    if (!isVideo.value || !chromeVisible.value) return
+    scheduleChromeAutoHide()
+  }
+
+  function onStageTap() : void {
+    toggleChrome()
+  }
+
+  function ensureRingtoneContext() : InnerAudioContext | null {
+    if (ringtoneContext != null) return ringtoneContext
+    try {
+      const context = uni.createInnerAudioContext()
+      context.onError((error : ICreateInnerAudioContextFail) => {
+        handleRingtoneError()
+      })
+      context.onPlay((result : any) => {})
+      context.onStop((result : any) => {})
+      context.onEnded((result : any) => {
+        // loop=false 时播放自然结束；loop=true 时通常不会触发。
+        ringtonePlaying = false
+      })
+      ringtoneContext = context
+      return context
+    } catch (error) {
+      return null
+    }
+  }
+
+  function applyRingtoneOptions() : void {
+    const context = ringtoneContext
+    if (context == null) return
+    const rawVolume = props.ringtoneVolume ?? 1
+    context.volume = Math.min(1, Math.max(0, rawVolume))
+    context.loop = props.ringtoneLoop ?? true
+    try {
+      context.obeyMuteSwitch = props.ringtoneObeyMuteSwitch ?? true
+    } catch (error) {
+      // 部分平台不支持该属性，设置失败不应阻断播放。
+    }
+  }
+
+  function syncRingtone(source : string) : void {
+    if (disposed.value) {
+      destroyRingtone()
+      return
+    }
+    if (source.length == 0) {
+      stopRingtone()
+      return
+    }
+    const kind = callDirectionValue.value == 'incoming' ? 'incoming' : 'outgoing'
+    if (ringtoneActiveSource != source) ringtoneFallbackDone = false
+    playRingtone(source, kind)
+  }
+
+  function playRingtone(source : string, kind : string) : void {
+    const context = ensureRingtoneContext()
+    if (context == null) {
+      ringtonePlaying = false
+      return
+    }
+    if (ringtoneActiveSource == source && ringtonePlaying) {
+      applyRingtoneOptions()
+      return
+    }
+    // 先清空 activeSource 再 stop，避免旧上下文补发的 error 触发错误回退。
+    ringtoneActiveSource = ''
+    try {
+      context.stop()
+    } catch (error) {
+      // 首次播放前 stop 可能提示“未播放”，忽略。
+    }
+    ringtoneActiveSource = source
+    ringtoneKind = kind
+    try {
+      applyRingtoneOptions()
+      context.src = source
+      context.play()
+      ringtonePlaying = true
+    } catch (error) {
+      ringtonePlaying = false
+      handleRingtoneError()
+    }
+  }
+
+  function stopRingtone() : void {
+    ringtonePlaying = false
+    ringtoneActiveSource = ''
+    ringtoneFallbackDone = false
+    const context = ringtoneContext
+    if (context == null) return
+    try {
+      context.stop()
+    } catch (error) {
+      // 未播放时 stop 会失败，忽略。
+    }
+  }
+
+  function destroyRingtone() : void {
+    stopRingtone()
+    const context = ringtoneContext
+    if (context == null) return
+    try {
+      context.destroy()
+    } catch (error) {
+      // 已销毁时重复 destroy 会失败，忽略。
+    }
+    ringtoneContext = null
+  }
+
+  function handleRingtoneError() : void {
+    // stop() 后旧上下文可能补发 error，此时不再重播。
+    if (ringtoneActiveSource.length == 0) return
+    const kind = ringtoneKind.length > 0 ? ringtoneKind :
+      (callDirectionValue.value == 'incoming' ? 'incoming' : 'outgoing')
+    const fallback = kind == 'incoming' ? DEFAULT_INCOMING_RINGTONE : DEFAULT_OUTGOING_RINGTONE
+    const source = ringtoneActiveSource
+    if (!ringtoneFallbackDone && source != fallback) {
+      ringtoneFallbackDone = true
+      ringtoneActiveSource = ''
+      playRingtone(fallback, kind)
+      return
+    }
+    ringtonePlaying = false
+  }
+
+  function reportVideoBindError(detail : UTSJSONObject) : void {
+    store.reportVideoBindError(detail)
+  }
+
+  function onCallingAvatarError() : void {
+    callingAvatarFailed.value = true
+  }
+
+  function join() : Promise<UTSJSONObject | null> {
+    return store.join({
+      appId: props.appId,
+      channelName: props.channelName,
+      token: props.token ?? '',
+      uid: props.uid ?? 0,
+      publishAudio: true,
+      publishVideo: isVideo.value,
+      autoSubscribeAudio: true,
+      autoSubscribeVideo: isVideo.value,
+      videoEncoderWidth: props.videoEncoderWidth ?? 960,
+      videoEncoderHeight: props.videoEncoderHeight ?? 540,
+      videoEncoderFrameRate: props.videoEncoderFrameRate ?? 24,
+      videoOrientationMode: props.videoOrientationMode ?? 'adaptive',
+      initialAudioMuted: props.initialAudioMuted ?? false,
+      initialVideoMuted: isVideo.value && (props.initialVideoMuted ?? false),
+      permissionOptions: {
+        audio: true,
+        video: isVideo.value
+      }
+    } as SessionJoinOptions)
+  }
+  function leave() : Promise<boolean> {
+    return store.leave()
+  }
+  function hangUp() : Promise<void> {
+    return store.hangUp()
+  }
+  function dispose() : Promise<void> {
+    return store.dispose()
+  }
+  function setAudioMuted(muted : boolean) : Promise<void> {
+    return store.setAudioMuted(muted)
+  }
+  function setVideoMuted(muted : boolean) : Promise<void> {
+    return store.setVideoMuted(muted)
+  }
+  function switchCamera() : Promise<void> {
+    return store.switchCamera()
+  }
+  function setSpeakerphoneEnabled(enabled : boolean) : Promise<void> {
+    return store.setSpeakerphoneEnabled(enabled)
+  }
+  function suspendPreview() : Promise<void> {
+    return store.suspendPreview()
+  }
+  function resumePreview() : Promise<void> {
+    return store.resumePreview()
+  }
+  function startJoin() : void {
+    join().catch((error : Error) : void => {})
+  }
+  function endCall() : void {
+    hangUp().catch((error : Error) : void => {})
+  }
+  function toggleAudio() : void {
+    setAudioMuted(!audioMuted.value).catch((error : Error) : void => store.reportError(error))
+  }
+  function toggleVideo() : void {
+    setVideoMuted(!videoMuted.value).catch((error : Error) : void => store.reportError(error))
+  }
+  function flipCamera() : void {
+    switchCamera().catch((error : Error) : void => store.reportError(error))
+  }
+  function toggleSpeaker() : void {
+    setSpeakerphoneEnabled(!speakerphoneEnabled.value).catch((error : Error) : void => store.reportError(error))
+  }
+
+  watch(() => callingVisible.value, (value : boolean) => {
+    if (value) startCallingDotTimer()
+    else stopCallingDotTimer()
+  })
+  watch(() => props.remoteAvatar, () => {
+    callingAvatarFailed.value = false
+  })
+  watch(() => ringtoneSource.value, (source : string) => {
+    syncRingtone(source)
+  })
+  watch(() => props.ringtoneVolume, () => {
+    applyRingtoneOptions()
+  })
+  watch(() => props.ringtoneLoop, (value : boolean | undefined) => {
+    applyRingtoneOptions()
+    if ((value ?? true) && ringtoneSource.value.length > 0 && !ringtonePlaying) syncRingtone(ringtoneSource.value)
+  })
+  watch(() => props.ringtoneObeyMuteSwitch, () => {
+    applyRingtoneOptions()
+  })
+  watch(() => lastError.value, (value : RtcError | null) => {
+    if (value != null) showChrome('force')
+  })
+  watch(() => reconnecting.value, (value : boolean) => {
+    if (value) showChrome('force')
+    else if (joined.value) scheduleChromeAutoHide()
+  })
+  watch(() => remoteUid.value, (value : number) => {
+    if (value > 0) {
+      showChrome('force')
+      scheduleChromeAutoHide()
+    } else {
+      stopChromeAutoHide()
+      showChrome('force')
+    }
+  })
+
+  onMounted(() => {
+    if (callingVisible.value) startCallingDotTimer()
+    syncRingtone(ringtoneSource.value)
+    if (autoJoinValue.value) join().catch((error : Error) : void => {})
+  })
+
+  onUnmounted(() => {
+    store.dispose().catch((error : Error) : void => {})
+  })
+
+  defineExpose({
+    join,
+    leave,
+    hangUp,
+    dispose,
+    setAudioMuted,
+    setVideoMuted,
+    switchCamera,
+    setSpeakerphoneEnabled,
+    suspendPreview,
+    resumePreview
+  })
+</script>
+
+<style>
+  .call {
+    flex: 1;
+    position: relative;
+    overflow: hidden;
+    background-color: #0b0b0f;
+  }
+
+  .stage {
+    position: absolute;
+    left: 0;
+    top: 0;
+  }
+
+  /* 占位层覆盖在常驻的原生视频视图之上，层级低于控件。 */
+  .placeholder {
+    position: absolute;
+    left: 0;
+    top: 0;
+    align-items: center;
+    justify-content: center;
+    z-index: 1;
+  }
+
+  .avatar-circle {
+    width: 92px;
+    height: 92px;
+    border-radius: 46px;
+    background-color: rgba(255, 255, 255, 0.12);
+    align-items: center;
+    justify-content: center;
+  }
+
+  .placeholder-text {
+    margin-top: 14px;
+    font-size: 14px;
+  }
+
+  .stage-tap {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    background-color: transparent;
+    z-index: 2;
+  }
+
+  .small-window {
+    position: absolute;
+    left: 0;
+    top: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    z-index: 3;
+  }
+
+  .small-window-gesture {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100px;
+    height: 140px;
+    background-color: transparent;
+    z-index: 2;
+  }
+
+  .small-placeholder {
+    position: absolute;
+    left: 0;
+    top: 0;
+    z-index: 1;
+  }
+
+  .audio-stage {
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .audio-avatar {
+    width: 120px;
+    height: 120px;
+    border-radius: 60px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .audio-name {
+    margin-top: 18px;
+    font-size: 19px;
+    font-weight: 500;
+  }
+
+  .audio-meta {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .audio-hint {
+    margin-top: 8px;
+    font-size: 12px;
+  }
+
+  .calling-overlay {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4;
+  }
+
+  .calling-background {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+  }
+
+  .calling-scrim {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+  }
+
+  .calling-content {
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .calling-avatar {
+    width: 88px;
+    height: 88px;
+    border-radius: 44px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+
+  .calling-avatar-image {
+    width: 88px;
+    height: 88px;
+  }
+
+  .calling-name {
+    margin-top: 18px;
+    font-size: 21px;
+    font-weight: 500;
+  }
+
+  .calling-text {
+    margin-top: 10px;
+    font-size: 14px;
+  }
+
+  .calling-dots {
+    flex-direction: row;
+    margin-top: 18px;
+  }
+
+  .calling-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 4px;
+    margin-left: 4px;
+    margin-right: 4px;
+  }
+
+  .top-bar {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    z-index: 7;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .top-title {
+    font-size: 15px;
+  }
+
+  .top-duration {
+    position: absolute;
+    left: 0;
+    right: 0;
+    text-align: center;
+    font-size: 13px;
+  }
+
+  .status-panel {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    z-index: 6;
+    align-items: center;
+  }
+
+  .status-text {
+    font-size: 14px;
+    text-align: center;
+    line-height: 21px;
+  }
+
+  .join-button {
+    margin-top: 10px;
+    padding: 9px 22px;
+    border-radius: 19px;
+  }
+
+  .join-button-text {
+    font-size: 14px;
+  }
+
+  .controls {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 7;
+  }
+
+  .control-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 20px;
+  }
+
+  .action-row {
+    flex-direction: row;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .control-item {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .control-button {
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .hangup-button {
+    width: 64px;
+    height: 64px;
+    border-radius: 32px;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .control-label {
+    margin-top: 7px;
+    font-size: 12px;
+  }
+
+  .control-state {
+    margin-top: 2px;
+    font-size: 10px;
+  }
+
+  .hangup-label {
+    margin-top: 7px;
+    font-size: 12px;
+  }
+</style>

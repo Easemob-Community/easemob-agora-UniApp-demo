@@ -1,0 +1,120 @@
+<template>
+  <view class="page">
+    <scroll-view v-if="!inCall" class="setup" direction="vertical">
+      <view class="header">
+        <text class="title">CallKit 默认通话 UI</text>
+        <text class="subtitle">.uvue + RtcCallSession · 支持标准模式 / Vapor</text>
+      </view>
+
+      <view class="card">
+        <text class="label">通话场景</text>
+        <view class="mode-row">
+          <button :class="scene == 'single' ? 'mode-button mode-selected' : 'mode-button'" @click="scene = 'single'">一对一</button>
+          <button :class="scene == 'group' ? 'mode-button mode-selected' : 'mode-button'" @click="scene = 'group'">一对多</button>
+        </view>
+        <text class="label">媒体类型</text>
+        <view class="mode-row">
+          <button :class="mediaType == 'video' ? 'mode-button mode-selected' : 'mode-button'" @click="mediaType = 'video'">视频</button>
+          <button :class="mediaType == 'audio' ? 'mode-button mode-selected' : 'mode-button'" @click="mediaType = 'audio'">纯语音</button>
+        </view>
+
+        <text class="label">App ID</text>
+        <input class="input" v-model="appId" placeholder="声网项目 App ID" />
+        <text class="label">频道名</text>
+        <input class="input" v-model="channelName" placeholder="各端使用相同频道名" />
+        <text class="label">临时 Token（测试模式可留空）</text>
+        <input class="input" v-model="token" placeholder="生产环境由服务端签发" />
+        <text class="label">本端 UID（0 由 SDK 分配）</text>
+        <input class="input" v-model="uidText" type="number" placeholder="各端使用不同数字 UID" />
+
+        <button class="start-button" @click="startCall">进入{{ scene == 'single' ? '一对一' : '一对多' }}{{ mediaType == 'video' ? '视频' : '语音' }}通话</button>
+        <text class="status">{{ statusText }}</text>
+        <text class="hint">通话页由 em-callkit-app-x 提供；本页面不包含 IM 邀请、接听或 Token 服务。</text>
+      </view>
+    </scroll-view>
+
+    <view v-else class="call-page">
+      <agora-call-one-to-one v-if="scene == 'single'" :key="callKey" ref="callView" :app-id="activeAppId"
+        :channel-name="activeChannelName" :token="activeToken" :uid="activeUid" :media-type="mediaType"
+        :auto-join="true" :show-calling="true" remote-name="远端用户" @joined="onJoined" @left="onCallClosed"
+        @error="onError" @hangup="onHangup" />
+      <agora-call-group v-else :key="callKey" ref="callView" :app-id="activeAppId" :channel-name="activeChannelName"
+        :token="activeToken" :uid="activeUid" :media-type="mediaType" :auto-join="true" :columns="3"
+        :max-remote-users="8" @joined="onJoined" @left="onCallClosed" @error="onError" @hangup="onHangup" />
+    </view>
+  </view>
+</template>
+
+<script setup lang="uts">
+  import { RtcError } from '@/uni_modules/em-agora-rtc-uts-x/rtc-facade'
+
+  const appId = ref('')
+  const channelName = ref('callkit-x-demo')
+  const token = ref('')
+  const uidText = ref('0')
+  const scene = ref('single')
+  const mediaType = ref('video')
+  const inCall = ref(false)
+  const callKey = ref(0)
+  const activeAppId = ref('')
+  const activeChannelName = ref('')
+  const activeToken = ref('')
+  const activeUid = ref(0)
+  const statusText = ref('请填写凭据并选择通话类型')
+  const callView = ref<ComponentPublicInstance | null>(null)
+
+  function startCall() : void {
+    const app = appId.value.trim()
+    const channel = channelName.value.trim()
+    if (app.length == 0 || channel.length == 0) {
+      statusText.value = 'App ID 和频道名不能为空'
+      return
+    }
+    const uid = parseInt(uidText.value.trim())
+    if (uidText.value.trim().length > 0 && (isNaN(uid) || uid < 0)) {
+      statusText.value = 'UID 必须是大于等于 0 的整数'
+      return
+    }
+    activeAppId.value = app
+    activeChannelName.value = channel
+    activeToken.value = token.value.trim()
+    activeUid.value = uidText.value.trim().length == 0 ? 0 : uid
+    statusText.value = '正在进入通话'
+    callKey.value += 1
+    inCall.value = true
+  }
+
+  function onJoined() : void {
+    statusText.value = '通话已连接'
+  }
+  function onHangup() : void {
+    statusText.value = '正在挂断'
+  }
+  function onCallClosed() : void {
+    statusText.value = '通话已结束'
+    inCall.value = false
+    callView.value = null
+  }
+  function onError(error : RtcError) : void {
+    statusText.value = `${error.category}：${error.message}`
+  }
+
+</script>
+
+<style>
+  .page { flex: 1; background-color: #f5f6f8; }
+  .setup { flex: 1; }
+  .call-page { flex: 1; width: 100%; background-color: #0b0b0f; }
+  .header { padding: 28px 20px 18px; }
+  .title { color: #17191f; font-size: 24px; font-weight: 600; }
+  .subtitle { margin-top: 8px; color: #687080; font-size: 13px; }
+  .card { margin: 0 16px 24px; padding: 18px; border-radius: 16px; background-color: #ffffff; }
+  .label { margin-top: 16px; margin-bottom: 8px; color: #343a46; font-size: 14px; }
+  .input { height: 44px; padding: 0 12px; border-radius: 9px; background-color: #f2f4f7; color: #17191f; font-size: 15px; }
+  .mode-row { flex-direction: row; gap: 10px; }
+  .mode-button { flex: 1; height: 42px; border-radius: 9px; background-color: #eef0f4; color: #505968; font-size: 14px; }
+  .mode-selected { background-color: #dfe7ff; color: #315fd8; }
+  .start-button { margin-top: 24px; height: 46px; border-radius: 23px; background-color: #315fd8; color: #ffffff; font-size: 16px; }
+  .status { margin-top: 16px; color: #343a46; font-size: 14px; text-align: center; }
+  .hint { margin-top: 12px; color: #7a8494; font-size: 12px; line-height: 19px; }
+</style>

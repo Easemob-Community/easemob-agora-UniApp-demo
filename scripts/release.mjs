@@ -7,18 +7,47 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const packagesDir = path.join(root, 'packages')
 const outputDir = path.join(root, 'release')
 
-// 上架顺序：先发布 em-agora-rtc-uts，再发布依赖它的 em-callkit-app。
-const packageIds = ['em-agora-rtc-uts', 'em-agora-rtc-uts-x', 'em-callkit-app']
+// 各 UI 插件在其 RTC 依赖之后发布。
+const packageIds = ['em-agora-rtc-uts', 'em-agora-rtc-uts-x', 'em-callkit-app', 'em-callkit-app-x']
 
-// 两个 RTC 插件的产物形态必须保持区分，避免再次出现两套 x 包定义。
+// RTC 与 UI 插件的产物形态必须保持区分，避免混入另一套运行时实现。
 const expectedLayout = {
   'em-agora-rtc-uts': {
     include: ['index.js', 'session.js', 'utssdk/app-android/index.vue', 'utssdk/app-ios/index.vue'],
     exclude: ['components/agora-video-view/agora-video-view.uvue']
   },
   'em-agora-rtc-uts-x': {
-    include: ['components/agora-video-view/agora-video-view.uvue', 'utssdk/app-android/index.uts'],
+    include: [
+      'components/agora-video-view/agora-video-view.uvue',
+      'utssdk/app-android/index.uts',
+      'event-bus.uts',
+      'rtc-constants.uts',
+      'rtc-errors.uts',
+      'rtc-facade.uts',
+      'rtc-facade.d.ts',
+      'rtc-call-session.uts',
+      'rtc-call-session.d.ts',
+      'rtc-logger.uts'
+    ],
     exclude: ['index.js', 'session.js', 'utssdk/app-android/index.vue', 'utssdk/app-ios/index.vue']
+  },
+  'em-callkit-app-x': {
+    include: [
+      'call-ui.uts',
+      'call-ui.d.ts',
+      'components/agora-call-icon/agora-call-icon.uvue',
+      'components/agora-call-one-to-one/agora-call-one-to-one.uvue',
+      'components/agora-call-group/agora-call-group.uvue',
+      'static/ringtones/outgoing.mp3',
+      'static/ringtones/incoming.mp3'
+    ],
+    exclude: [
+      'index.js',
+      'session.js',
+      'mixins/call-ui.js',
+      'components/agora-call-one-to-one/agora-call-one-to-one.nvue',
+      'components/agora-call-group/agora-call-group.nvue'
+    ]
   }
 }
 

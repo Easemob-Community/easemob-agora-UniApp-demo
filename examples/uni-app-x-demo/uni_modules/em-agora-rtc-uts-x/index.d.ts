@@ -1,4 +1,22 @@
+/**
+ * 原生低层入口。Promise 门面请导入 rtc-facade，无头通话控制器请导入 rtc-call-session。
+ * 低层 API 与高级门面不要混用同一 Engine 生命周期。
+ */
 export type VideoOrientationMode = 'adaptive' | 'portrait' | 'landscape'
+
+export interface RtcEventMap {
+  engineInitialized : { appId : string }
+  joinChannelSuccess : { channel : string; uid : number; elapsed : number }
+  joinChannelTimeout : { timeout : number }
+  leaveChannel : { duration : number }
+  userJoined : { uid : number; elapsed : number }
+  userOffline : { uid : number; reason : number }
+  connectionStateChanged : { state : number; reason : number }
+  remoteVideoStateChanged : { uid : number; state : number; reason : number; elapsed : number }
+  remoteAudioStateChanged : { uid : number; state : number; reason : number; elapsed : number }
+  videoSizeChanged : { uid : number; width : number; height : number; rotation : number }
+  error : { code : number; message ?: string }
+}
 
 /** 入房参数；App ID 由 createRtcEngine(appId) 单独设置。 */
 export interface JoinChannelOptions {

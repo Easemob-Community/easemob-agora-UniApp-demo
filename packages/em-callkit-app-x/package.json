@@ -1,0 +1,59 @@
+{
+  "id": "em-callkit-app-x",
+  "name": "em-callkit-app-x",
+  "displayName": "环信 CallKit 默认通话 UI（uni-app x）",
+  "version": "0.1.0",
+  "description": "基于 em-agora-rtc-uts-x 的一对一/一对多 .uvue 默认音视频通话 UI",
+  "license": "MIT",
+  "author": "Easemob",
+  "types": "index.d.ts",
+  "keywords": [
+    "easemob",
+    "callkit",
+    "agora",
+    "uni-app-x",
+    "audio-call",
+    "video-call"
+  ],
+  "repository": "",
+  "engines": {
+    "HBuilderX": "^5.34",
+    "uni-app-x": "^5.34",
+    "uni-app": ""
+  },
+  "uni_modules": {
+    "dependencies": [
+      "em-agora-rtc-uts-x"
+    ],
+    "encrypt": [],
+    "platforms": {
+      "client": {
+        "uni-app-x": {
+          "app": {
+            "android": {
+              "minVersion": "21",
+              "extVersion": ""
+            },
+            "ios": {
+              "minVersion": "16",
+              "extVersion": ""
+            },
+            "harmony": "x"
+          },
+          "mp": {
+            "weixin": "-"
+          },
+          "web": {
+            "chrome": "-",
+            "safari": "-"
+          }
+        }
+      },
+      "cloud": {
+        "tcb": "x",
+        "aliyun": "x",
+        "alipay": "x"
+      }
+    }
+  }
+}

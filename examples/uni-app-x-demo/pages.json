@@ -7,6 +7,12 @@
 			}
 		},
 		{
+			"path": "pages/callkit-demo/callkit-demo",
+			"style": {
+				"navigationBarTitleText": "CallKit 默认通话 UI"
+			}
+		},
+		{
 			"path": "pages/index/index",
 			"style": {
 				"navigationBarTitleText": "uni-app x"
