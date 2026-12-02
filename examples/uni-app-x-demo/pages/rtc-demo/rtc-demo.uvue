@@ -78,7 +78,8 @@
     PermissionOptions
   } from '@/uni_modules/em-agora-rtc-uts-x'
 
-  const appId = ref('')
+  // App ID 来自项目根目录 .env（已忽略提交），缺失时保留输入框手动填写。
+  const appId = ref(`${import.meta.env.VITE_AGORA_APP_ID ?? ''}`)
   const channelName = ref('')
   const token = ref('')
   const uidText = ref('')

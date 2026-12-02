@@ -7,8 +7,9 @@
 1. 使用 HBuilderX 打开仓库下的 `examples/uni-app-x-demo` 目录，要求 HBuilderX / uni-app x 5.34 或更高版本。
 2. `manifest.json` 已开启 `uni-app-x.vapor: true`，也应在标准模式下复测。
 3. 制作并运行 Android / iOS 自定义调试基座，标准基座不支持原生插件。
-4. 在页面中填写 Agora App ID、频道名、UID 与临时 Token，两端使用同一频道、不同 UID 即可互通。
-5. CallKit Demo 可选择一对一/一对多、视频/纯语音；两台设备分别进入相同频道验证通话。
+4. 在项目根目录创建 `.env` 并写入 `VITE_AGORA_APP_ID=你的AppID`，两个 Demo 页面会自动读取；该文件已被 `.gitignore` 忽略，不会提交。未配置时仍可在页面输入框手动填写。
+5. 在页面中填写频道名、UID 与临时 Token，两端使用同一频道、不同 UID 即可互通。
+6. CallKit Demo 可选择一对一/一对多、视频/纯语音；两台设备分别进入相同频道验证通话。
 
 ## 说明
 
