@@ -31,6 +31,23 @@ const expectedLayout = {
     ],
     exclude: ['index.js', 'session.js', 'utssdk/app-android/index.vue', 'utssdk/app-ios/index.vue']
   },
+  'em-callkit-app': {
+    include: [
+      'changelog.md',
+      'mixins/call-ui.js',
+      'src/ui/ui.d.ts',
+      'components/agora-call-icon/agora-call-icon.nvue',
+      'components/agora-call-one-to-one/agora-call-one-to-one.nvue',
+      'components/agora-call-group/agora-call-group.nvue',
+      'static/ringtones/outgoing.mp3',
+      'static/ringtones/incoming.mp3'
+    ],
+    exclude: [
+      'call-ui.uts',
+      'components/agora-call-one-to-one/agora-call-one-to-one.uvue',
+      'components/agora-call-group/agora-call-group.uvue'
+    ]
+  },
   'em-callkit-app-x': {
     include: [
       'call-ui.uts',
@@ -136,7 +153,9 @@ async function buildPackage(packageId) {
   }
 
   const changelog = await readFile(path.join(sourceDir, 'changelog.md'), 'utf8').catch(() => null)
-  if (changelog && !changelog.includes(`## ${pkg.version}`)) {
+  if (!changelog) {
+    problems.push(`${packageId}：缺少 changelog.md`)
+  } else if (!changelog.includes(`## ${pkg.version}`)) {
     problems.push(`${packageId}：changelog.md 缺少 ## ${pkg.version}`)
   }
 

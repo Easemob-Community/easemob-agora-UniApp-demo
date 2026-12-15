@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, readdir, rm } from 'node:fs/promises'
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -25,6 +25,21 @@ const problems = []
 
 function normalize(relativePath) {
   return relativePath.split(path.sep).join('/')
+}
+
+function toUtsModulePackage(packageId) {
+  const camelId = packageId.replace(/-([a-z0-9])/g, (_, ch) => ch.toUpperCase())
+  return `uts.sdk.modules.${camelId}`
+}
+
+async function readExpectedNativeFile(packageId, relativePath) {
+  const raw = await readFile(path.join(nativeUtssdk, relativePath))
+  if (relativePath !== 'app-android/AndroidManifest.xml') return raw
+  const text = raw.toString('utf8').replace(
+    /package="uts\.sdk\.modules\.[^"]+"/,
+    `package="${toUtsModulePackage(packageId)}"`
+  )
+  return Buffer.from(text, 'utf8')
 }
 
 async function walk(directory, base = directory) {
@@ -73,11 +88,14 @@ async function checkUtssdk(packageId) {
   const target = path.join(root, 'packages', packageId, 'utssdk')
   const nativeFiles = await walk(nativeUtssdk)
   for (const relativePath of nativeFiles) {
-    await compareFile(
-      path.join(nativeUtssdk, relativePath),
-      path.join(target, relativePath),
-      `packages/${packageId}/utssdk/${relativePath}`
-    )
+    const expected = await readExpectedNativeFile(packageId, relativePath)
+    const actual = await readFile(path.join(target, relativePath)).catch(() => null)
+    const label = `packages/${packageId}/utssdk/${relativePath}`
+    if (!actual) {
+      problems.push(`${label}：文件缺失`)
+    } else if (!expected.equals(actual)) {
+      problems.push(`${label}：内容与来源不一致`)
+    }
   }
   const preserved = new Set(preservedNativeExtras[packageId] ?? [])
   const targetFiles = await walk(target).catch(() => [])
@@ -95,7 +113,8 @@ async function syncUtssdk(packageId) {
   for (const relativePath of nativeFiles) {
     const destination = path.join(target, relativePath)
     await mkdir(path.dirname(destination), { recursive: true })
-    await cp(path.join(nativeUtssdk, relativePath), destination)
+    const expected = await readExpectedNativeFile(packageId, relativePath)
+    await writeFile(destination, expected)
   }
   const preserved = new Set(preservedNativeExtras[packageId] ?? [])
   const targetFiles = await walk(target).catch(() => [])

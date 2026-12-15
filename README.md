@@ -8,10 +8,10 @@
 
 | 插件 ID | 当前版本 | 适用工程 | 主要能力 |
 | --- | --- | --- | --- |
-| `em-agora-rtc-uts` | 1.0.1 | 传统 uni-app（Vue 3 / nvue） | Promise JS Facade、`RtcCallSession` 无头控制器、nvue 原生视图、诊断日志、TS 声明 |
-| `em-agora-rtc-uts-x` | 1.1.0 | uni-app x 标准模式 / 蒸汽模式 | 原生 UTS API、Promise UTS Facade、`RtcCallSession`、`.uvue` 原生视图、诊断日志、TS 声明 |
-| `em-callkit-app` | 0.2.0 | 传统 uni-app | 一对一 / 一对多默认通话 UI（Demo 内置子集），依赖 `em-agora-rtc-uts` |
-| `em-callkit-app-x` | 0.1.0 | uni-app x 标准模式 / 蒸汽模式 | 一对一 / 一对多 `.uvue` 默认通话 UI、铃音、计时、成员网格，依赖 `em-agora-rtc-uts-x` |
+| `em-agora-rtc-uts` | 1.0.2 | 传统 uni-app（Vue 3 / nvue） | Promise JS Facade、`RtcCallSession` 无头控制器、nvue 原生视图、诊断日志、TS 声明 |
+| `em-agora-rtc-uts-x` | 1.1.1 | uni-app x 标准模式 / 蒸汽模式 | 原生 UTS API、Promise UTS Facade、`RtcCallSession`、`.uvue` 原生视图、诊断日志、TS 声明 |
+| `em-callkit-app` | 0.2.1 | 传统 uni-app | 一对一 / 一对多默认通话 UI（Demo 内置子集），依赖 `em-agora-rtc-uts` |
+| `em-callkit-app-x` | 0.1.1 | uni-app x 标准模式 / 蒸汽模式 | 一对一 / 一对多 `.uvue` 默认通话 UI、铃音、计时、成员网格，依赖 `em-agora-rtc-uts-x` |
 
 **如何选择**
 
@@ -39,7 +39,8 @@
 │   ├── sync.mjs                   # 原生层 → 插件包 → 各 Demo 的 uni_modules
 │   └── release.mjs                # 自动同步、校验并生成发布 zip
 ├── tests/
-│   └── rtc-core.test.mjs          # JS Facade / RtcCallSession 回归测试
+│   ├── rtc-core.test.mjs          # 传统 JS Facade / RtcCallSession 回归测试
+│   └── rtc-core-x.test.mjs        # uni-app x UTS Facade / RtcCallSession / CallUiStore 回归测试
 ├── .github/workflows/ci.yml       # 同步校验 + 测试 + 发布构建
 └── package.json                   # 仓库脚本，不发布 npm 包
 ```
@@ -56,7 +57,7 @@
 | iOS | 真机 + 有效开发签名 |
 | Agora Android SDK | `io.agora.rtc:full-sdk:4.5.2` |
 | Agora iOS SDK | `AgoraRtcEngine_iOS/RtcBasic` 4.5.2 |
-| Node.js（仅仓库脚本与测试） | 18 或更高版本 |
+| Node.js（仅仓库脚本与测试） | 22.6 或更高版本 |
 
 Android 首次构建需要访问 Maven Central，iOS 首次构建需要 CocoaPods 环境；摄像头、麦克风和原生视频渲染必须用真机验证。
 
@@ -116,7 +117,7 @@ packages/em-callkit-app-x      ─┼─► examples/uni-app-x-demo/uni_modules
 | --- | --- |
 | `npm run sync` | 原生层同步到两个 RTC 包，再把插件包同步到各 Demo |
 | `npm run sync:check` | 只校验不写入，发现漂移即失败，CI 使用 |
-| `npm test` | 运行 20 项核心回归测试 |
+| `npm test` | 运行双栈共 40 项核心回归测试 |
 | `npm run release` | 自动同步并生成 `release/<插件 ID>/` 与 zip |
 
 ### 修改代码的正确姿势
@@ -188,4 +189,4 @@ release/
 
 ## 许可证
 
-当前仓库未附加开源许可证；二次分发或商用前请先确认授权。
+各插件包按各自 `package.json` 声明的 MIT 协议分发；集成的 Agora 原生 SDK 遵循声网官方许可与服务条款。

@@ -34,11 +34,11 @@
     </scroll-view>
 
     <view v-else class="call-page">
-      <agora-call-one-to-one v-if="scene == 'single'" :key="callKey" ref="callView" :app-id="activeAppId"
+      <agora-call-one-to-one v-if="scene == 'single'" :key="`single-${callKey}`" ref="callView" :app-id="activeAppId"
         :channel-name="activeChannelName" :token="activeToken" :uid="activeUid" :media-type="mediaType"
         :auto-join="true" :show-calling="true" remote-name="远端用户" @joined="onJoined" @left="onCallClosed"
         @error="onError" @hangup="onHangup" />
-      <agora-call-group v-else :key="callKey" ref="callView" :app-id="activeAppId" :channel-name="activeChannelName"
+      <agora-call-group v-else :key="`group-${callKey}`" ref="callView" :app-id="activeAppId" :channel-name="activeChannelName"
         :token="activeToken" :uid="activeUid" :media-type="mediaType" :auto-join="true" :columns="3"
         :max-remote-users="8" @joined="onJoined" @left="onCallClosed" @error="onError" @hangup="onHangup" />
     </view>
@@ -100,6 +100,10 @@
     statusText.value = `${error.category}：${error.message}`
   }
 
+  onUnmounted(() => {
+    inCall.value = false
+    callView.value = null
+  })
 </script>
 
 <style>

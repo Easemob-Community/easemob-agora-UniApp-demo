@@ -2,7 +2,7 @@
   "name": "em-callkit-app",
   "id": "em-callkit-app",
   "displayName": "环信 CallKit SDK5 App",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "环信 CallKit UniApp 默认通话 UI（demo 内置子集，基于 em-agora-rtc-uts）",
   "keywords": [
     "easemob",
@@ -54,5 +54,28 @@
         }
       }
     }
+  },
+  "dcloudext": {
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": "1206674150"
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "本插件仅提供传统 uni-app 通话界面、本地铃音与图标展示，不收集或上传用户数据；音视频传输由依赖插件 em-agora-rtc-uts 负责",
+      "permissions": "无额外原生权限申请（采集与音频路由权限由依赖插件 em-agora-rtc-uts 声明并申请）"
+    },
+    "npmurl": "",
+    "vapor": "x",
+    "darkmode": "x",
+    "i18n": "x",
+    "widescreen": "x"
   }
 }

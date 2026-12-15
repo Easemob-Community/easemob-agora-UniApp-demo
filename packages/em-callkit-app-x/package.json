@@ -2,7 +2,7 @@
   "id": "em-callkit-app-x",
   "name": "em-callkit-app-x",
   "displayName": "环信 CallKit 默认通话 UI（uni-app x）",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "基于 em-agora-rtc-uts-x 的一对一/一对多 .uvue 默认音视频通话 UI",
   "license": "MIT",
   "author": "Easemob",
@@ -15,7 +15,7 @@
     "audio-call",
     "video-call"
   ],
-  "repository": "",
+  "repository": "https://github.com/Easemob-Community/easemob-agora-UniApp-demo",
   "engines": {
     "HBuilderX": "^5.34",
     "uni-app-x": "^5.34",
@@ -55,5 +55,28 @@
         "alipay": "x"
       }
     }
+  },
+  "dcloudext": {
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": "1206674150"
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "本插件仅提供 uni-app x 通话界面、本地铃音与图标展示，不收集或上传用户数据；音视频传输由依赖插件 em-agora-rtc-uts-x 负责",
+      "permissions": "无额外原生权限申请（采集与音频路由权限由依赖插件 em-agora-rtc-uts-x 声明并申请）"
+    },
+    "npmurl": "",
+    "vapor": "√",
+    "darkmode": "x",
+    "i18n": "x",
+    "widescreen": "x"
   }
 }
