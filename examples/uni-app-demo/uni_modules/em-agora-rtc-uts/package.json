@@ -16,8 +16,8 @@
   ],
   "repository": "https://github.com/Easemob-Community/easemob-agora-UniApp-demo",
   "engines": {
-    "HBuilderX": "^4.0.0",
-    "uni-app": "^4.0.0",
+    "HBuilderX": "^4.0",
+    "uni-app": "^4.0",
     "uni-app-x": ""
   },
   "uni_modules": {
@@ -38,21 +38,18 @@
             "chrome": "x"
           },
           "app": {
-            "vue": {
-                "extVersion": "1.1.1",
-                "minVersion": ""
-            },
+            "vue": "x",
             "nvue": {
-                "extVersion": "1.1.1",
-                "minVersion": ""
+              "extVersion": "1.1.1",
+              "minVersion": ""
             },
             "android": {
               "minVersion": "21",
               "extVersion": "1.1.1"
             },
             "ios": {
-                "extVersion": "1.1.1",
-                "minVersion": "16"
+              "extVersion": "1.1.1",
+              "minVersion": "16"
             },
             "harmony": "x"
           },
@@ -66,27 +63,14 @@
             "harmony": "x",
             "qq": "x",
             "lark": "x",
-            "xhs": "-"
+            "xhs": "x"
           },
           "quickapp": {
             "huawei": "x",
             "union": "x"
           }
         },
-        "uni-app-x": {
-          "app": {
-            "android": "x",
-            "ios": "x",
-            "harmony": "x"
-          },
-          "mp": {
-            "weixin": "-"
-          },
-          "web": {
-            "chrome": "-",
-            "safari": "-"
-          }
-        }
+        "uni-app-x": {}
       },
       "cloud": {
         "tcb": "x",

@@ -25,24 +25,26 @@
     "encrypt": [],
     "platforms": {
       "client": {
+        "uni-app": {},
         "uni-app-x": {
           "app": {
             "android": {
               "minVersion": "21",
-              "extVersion": ""
+              "extVersion": "1.1.1"
             },
             "ios": {
               "minVersion": "16",
-              "extVersion": ""
+              "extVersion": "1.1.1"
             },
             "harmony": "x"
           },
           "mp": {
-            "weixin": "-"
+            "weixin": "x",
+            "alipay": "x"
           },
           "web": {
-            "chrome": "-",
-            "safari": "-"
+            "chrome": "x",
+            "safari": "x"
           }
         }
       },

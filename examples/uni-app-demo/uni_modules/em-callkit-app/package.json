@@ -17,7 +17,9 @@
   "author": "Easemob",
   "repository": "https://github.com/Easemob-Community/easemob-uikit-callkit/tree/feat/callkit-sdk-5.0/packages/callkit-uniapp-app",
   "engines": {
-    "HBuilderX": "^4.0.0"
+    "HBuilderX": "^4.0",
+    "uni-app": "^4.0",
+    "uni-app-x": ""
   },
   "uni_modules": {
     "dependencies": [
@@ -29,16 +31,24 @@
         "uni-app": {
           "vue": {
             "vue2": "x",
-            "vue3": "y"
-          },
-          "app": {
-            "android": "y",
-            "ios": "y",
-            "harmony": "x"
+            "vue3": "√"
           },
           "web": {
             "safari": "x",
             "chrome": "x"
+          },
+          "app": {
+            "vue": "x",
+            "nvue": "√",
+            "android": {
+              "minVersion": "21",
+              "extVersion": ""
+            },
+            "ios": {
+              "minVersion": "16",
+              "extVersion": ""
+            },
+            "harmony": "x"
           },
           "mp": {
             "weixin": "x",
@@ -47,15 +57,27 @@
             "baidu": "x",
             "kuaishou": "x",
             "jd": "x",
+            "harmony": "x",
             "qq": "x",
             "lark": "x",
             "xhs": "x"
+          },
+          "quickapp": {
+            "huawei": "x",
+            "union": "x"
           }
-        }
+        },
+        "uni-app-x": {}
+      },
+      "cloud": {
+        "tcb": "x",
+        "aliyun": "x",
+        "alipay": "x"
       }
     }
   },
   "dcloudext": {
+    "type": "component-vue",
     "sale": {
       "regular": {
         "price": "0.00"
