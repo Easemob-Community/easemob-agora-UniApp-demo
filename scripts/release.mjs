@@ -151,6 +151,15 @@ async function buildPackage(packageId) {
   if (!pkg.version) {
     problems.push(`${packageId}：package.json 缺少 version`)
   }
+  if ((id ?? '').length > 20) {
+    problems.push(`${packageId}：插件 ID 长度超过 20 个字符`)
+  }
+  if (!pkg.displayName?.trim() || pkg.displayName.trim().length > 40) {
+    problems.push(`${packageId}：displayName 为空或超过 40 个字符`)
+  }
+  if (!pkg.description?.trim() || pkg.description.trim().length > 50) {
+    problems.push(`${packageId}：description 为空或超过 50 个字符（当前 ${pkg.description?.trim().length ?? 0}）`)
+  }
 
   const changelog = await readFile(path.join(sourceDir, 'changelog.md'), 'utf8').catch(() => null)
   if (!changelog) {
