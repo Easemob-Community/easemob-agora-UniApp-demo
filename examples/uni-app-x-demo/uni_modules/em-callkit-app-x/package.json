@@ -2,7 +2,7 @@
   "id": "em-callkit-app-x",
   "name": "em-callkit-app-x",
   "displayName": "环信 CallKit 默认通话 UI（uni-app x）",
-  "version": "0.1.1",
+  "version": "0.2.1",
   "description": "基于 em-agora-rtc-uts-x 的一对一/一对多 .uvue 默认音视频通话 UI",
   "license": "MIT",
   "author": "Easemob",
