@@ -121,6 +121,13 @@ async function createRuntime() {
     RtcCallSession: sessionModule.namespace.RtcCallSession,
     RTC_EVENT: constants.namespace.RTC_EVENT,
     facade: facade.namespace,
+    async loadPageFacade() {
+      // 模拟 nvue 加载独立的 JS 模块实例，与宿主共用同一个原生监听器。
+      const filename = 'packages/em-agora-rtc-uts/index.js'
+      cache.delete(path.resolve(ROOT, filename))
+      const pageFacade = await load(filename)
+      await pageFacade.evaluate()
+    },
     emit(event, data = {}) {
       assert.equal(typeof eventListener, 'function', 'native listener should be registered')
       eventListener(event, data)
@@ -195,6 +202,17 @@ async function settleJoin(runtime, session, promise, uid = 10001, expectedJoinCo
   })
   return promise
 }
+
+test('创建引擎前注册监听，恢复全屏加载 nvue 模块不会覆盖宿主监听', async () => {
+  const runtime = await createRuntime()
+  const received = []
+  runtime.facade.on('userJoined', ({ uid }) => received.push(uid))
+  runtime.onCreate(() => runtime.emit('userJoined', { uid: 101 }))
+  await runtime.facade.initialize('test-app')
+  await runtime.loadPageFacade()
+  runtime.emit('userJoined', { uid: 202 })
+  assert.deepEqual(received, [101, 202])
+})
 
 test('旧入房的成功、离开和超时回调不会结束新 attempt', async () => {
   const runtime = await createRuntime()
@@ -366,6 +384,7 @@ test('Session.off 不会清除其他 Session 的订阅', async () => {
     received += 1
   })
 
+  await newSession.initialize('test-app')
   oldSession.off(runtime.RTC_EVENT.USER_JOINED)
   runtime.emit(runtime.RTC_EVENT.USER_JOINED, { uid: 20001, elapsed: 1 })
   assert.equal(received, 1)
