@@ -8,8 +8,8 @@
 
 | 插件 ID | 当前版本 | 适用工程 | 主要能力 |
 | --- | --- | --- | --- |
-| `em-agora-rtc-uts` | 1.1.2 | 传统 uni-app（Vue 3 / nvue） | Promise JS Facade、`RtcCallSession` 无头控制器、nvue 原生视图、诊断日志、TS 声明 |
-| `em-agora-rtc-uts-x` | 1.1.1 | uni-app x 标准模式 / 蒸汽模式 | 原生 UTS API、Promise UTS Facade、`RtcCallSession`、`.uvue` 原生视图、诊断日志、TS 声明 |
+| `em-agora-rtc-uts` | 1.1.3 | 传统 uni-app（Vue 3 / nvue） | Promise JS Facade、`RtcCallSession` 无头控制器、nvue 原生视图、诊断日志、TS 声明 |
+| `em-agora-rtc-uts-x` | 1.1.3 | uni-app x 标准模式 / 蒸汽模式 | 原生 UTS API、Promise UTS Facade、`RtcCallSession`、`.uvue` 原生视图、诊断日志、TS 声明 |
 | `em-callkit-app` | 0.2.1 | 传统 uni-app | 一对一 / 一对多默认通话 UI（Demo 内置子集），依赖 `em-agora-rtc-uts` |
 | `em-callkit-app-x` | 0.2.1 | uni-app x 标准模式 / 蒸汽模式 | 一对一 / 一对多 `.uvue` 默认通话 UI、铃音、计时、成员网格，依赖 `em-agora-rtc-uts-x` |
 
